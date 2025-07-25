@@ -119,9 +119,8 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
  * * 该函数用于初始化雷达模块，包括配置GPIO引脚、设置UART参数等。
  * 
  */
-ed_err_t ed_radar_init(uint32_t module, void* dev)
+void* ed_radar_creat(uint32_t module)
 {
-    
     ed_err_t ret = ED_OK;
     gpio_config_t io_conf = {
         .intr_type = GPIO_INTR_DISABLE,
@@ -133,7 +132,7 @@ ed_err_t ed_radar_init(uint32_t module, void* dev)
     ret = gpio_config(&io_conf);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "RADAR enable pin config failed");
-        return ret;
+        return NULL;
     }
     ed_radar_enable(0);
 
@@ -150,23 +149,23 @@ ed_err_t ed_radar_init(uint32_t module, void* dev)
     if (ret != ED_OK)
     {
         ESP_LOGE(TAG, "uart driver install failed");
-        return ret;
+        return NULL;
     }
     ret = uart_param_config(ED_RADAR_UART_NUM, &uart_config);
     if (ret != ED_OK)
     {
         ESP_LOGE(TAG, "uart params set failed");
-        return ret;
+        return NULL;
     }
     ret = uart_set_pin(ED_RADAR_UART_NUM, ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (ret != ED_OK)
     {
         ESP_LOGE(TAG, "uart pins set failed");
-        return ret;
+        return NULL;
     }
     #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
     // 使用软串口初始化
-    sws_radar = ed_sws_new(ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, false, ED_RADAR_UART_BUFFER_SIZE);
+    sws_radar = ed_sws_creat(ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, false, ED_RADAR_UART_BUFFER_SIZE);
     ret |= ed_sws_open(sws_radar, baudrate);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "soft serial open failed");
@@ -177,17 +176,16 @@ ed_err_t ed_radar_init(uint32_t module, void* dev)
     switch(module)
     {
         case ED_RADAR_DEVICE_EDQ152:
-            ret = edq152_init((edq152_t*)dev);
+            edq152_t* dev = NULL;
+            ret = edq152_init(dev);
             if (ret != ED_OK) {
                 ESP_LOGE(TAG, "EDQ152 init failed");
-                return ret;
+                return NULL;
             }
-            break;
+            return dev;
         case ED_RADAR_DEVICE_UNKNOW:
         default:
             ESP_LOGE(TAG, "Unknow radar device type, please check ED_RADAR_DEVICE setting");
-            return ED_FAIL;
+            return NULL;
     }
-    vTaskDelay(pdMS_TO_TICKS(100));
-    return ED_OK;
 }

@@ -1,5 +1,5 @@
 /**
- * @file edq152_pro_protocol.h
+ * @file edq152_protocol.h
  * @brief EDQ152雷达通信协议头文件
  * @version 2.0
  * @date 2025-07-03
@@ -40,7 +40,7 @@ typedef enum {
     EDQ152_PRO_OP_STATUS      = 0xA3,     /**< 主动状态上报 */
     EDQ152_PRO_OP_TRANSPARENT = 0xA4, /**< 透传(预留) */
     EDQ152_PRO_OP_ACK         = 0xA9      /**< ACK回复 */
-} edq152_pro_op_t;
+} edq152_op_t;
 
 /* 命令字类型定义 */
 typedef enum {
@@ -64,7 +64,7 @@ typedef enum {
     EDQ152_PRO_TYPE_FACTORY_RESET         = 0x1F, /**< 出厂设置状态 */
     EDQ152_PRO_TYPE_DEBUG_DATA            = 0x80, /**< 调试数据输出 */
     EDQ152_PRO_TYPE_REPORT_DATA           = 0x81  /**< 上报数据 */
-} edq152_pro_type_t;
+} edq152_type_t;
 
 /* 波特率枚举 */
 typedef enum {
@@ -74,27 +74,27 @@ typedef enum {
     EDQ152_PRO_BAUD_57600  = 3,
     EDQ152_PRO_BAUD_115200 = 4,
     EDQ152_PRO_BAUD_256000 = 5
-} edq152_pro_baudrate_t;
+} edq152_baudrate_t;
 
 /* 雷达工作模式 */
 typedef enum {
     EDQ152_PRO_MODE_OFF    = 0,       /**< 关闭雷达 */
     EDQ152_PRO_MODE_NORMAL = 1        /**< 正常工作 */
-} edq152_pro_work_mode_t;
+} edq152_work_mode_t;
 
 /* 目标状态枚举 */
 typedef enum {
     EDQ152_PRO_TARGET_NONE    = 0,    /**< 无人 */
     EDQ152_PRO_TARGET_STATIC  = 1,    /**< 静止 */
     EDQ152_PRO_TARGET_MOVING  = 2     /**< 运动 */
-} edq152_pro_target_state_t;
+} edq152_target_state_t;
 
 /* 目标运动方向 */
 typedef enum {
     EDQ152_PRO_MOTION_STATIC      = 0, /**< 静止 */
     EDQ152_PRO_MOTION_APPROACHING = 1, /**< 靠近 */
     EDQ152_PRO_MOTION_RECEDING    = 2  /**< 远离 */
-} edq152_pro_motion_dir_t;
+} edq152_motion_dir_t;
 
 /* 协议帧结构体 */
 typedef struct {
@@ -107,20 +107,20 @@ typedef struct {
     uint8_t  data[EDQ152_PRO_MAX_FRAME_LEN]; /**< 数据区 */
     uint8_t  checksum;      /**< 校验和 */
     uint8_t  tail;          /**< 帧尾 0x0A */
-} __attribute__((packed)) edq152_pro_frame_t;
+} __attribute__((packed)) edq152_frame_t;
 
 /* 产品信息结构体 */
 typedef struct {
     uint8_t  protocol_version;  /**< 协议版本 */
     uint16_t vendor_id;         /**< 厂商ID */
-} __attribute__((packed)) edq152_pro_product_info_t;
+} __attribute__((packed)) edq152_product_info_t;
 
 /* 模块信息结构体 */
 typedef struct {
     char device_id[9];      /**< 设备ID "EDQ152_VA" */
     char separator;         /**< 分隔符 "," */
     char firmware_version[6]; /**< 固件版本 "V2.0.0" */
-} __attribute__((packed)) edq152_pro_module_info_t;
+} __attribute__((packed)) edq152_module_info_t;
 
 /* 检测通道范围结构体 */
 typedef struct {
@@ -133,7 +133,7 @@ typedef struct {
     uint16_t max_presence_dist; /**< 最大存在检测距离 mm */
     int8_t   min_presence_angle; /**< 最小存在检测角度 degree */
     int8_t   max_presence_angle; /**< 最大存在检测角度 degree */
-} __attribute__((packed)) edq152_pro_channel_range_t;
+} __attribute__((packed)) edq152_channel_range_t;
 
 /* 通道状态数据结构体 */
 typedef struct {
@@ -143,23 +143,14 @@ typedef struct {
     uint8_t  motion_direction;  /**< 目标靠近/远离状态 */
     uint16_t target_distance;   /**< 目标所在距离 mm */
     int8_t   target_angle;      /**< 目标所在角度 degree */
-} __attribute__((packed)) edq152_pro_channel_data_t;
+} __attribute__((packed)) edq152_channel_data_t;
 
 /* 上报数据结构体 */
 typedef struct {
     uint8_t data_changed; /**< 通道数据是否改变 */
     uint8_t channel_count;      /**< 通道个数 */
-    edq152_pro_channel_data_t channels[40]; /**< 最多4个通道数据 */
+    edq152_channel_data_t channels[40]; /**< 最多4个通道数据 */
 } edq152_data_t;
-
-/* 协议处理回调函数类型 */
-typedef ed_err_t(*edq152_pro_cmd_handler_t)(edq152_pro_op_t op, const uint8_t *data, uint16_t len, uint8_t **response, uint16_t *resp_len);
-
-/* 协议命令字回调处理实例  */
-typedef struct {
-    uint16_t msg_id_counter;    /**< 消息ID计数器 */
-    edq152_pro_cmd_handler_t cmd_handlers[256]; /**< 命令处理函数数组 */
-} edq152_cmd_t;
 
 
 /* 默认配置参数 */
@@ -169,15 +160,15 @@ typedef struct {
     uint16_t                 vendor_id;
     char                     device_id[16];
     char                     firmware_version[8];
-    edq152_pro_baudrate_t    baudrate;
+    edq152_baudrate_t    baudrate;
     uint16_t                 detect_delay;
     uint16_t                 lock_time;
     uint8_t                  channel_count;
-    edq152_pro_channel_range_t channel_ranges[4];
+    edq152_channel_range_t channel_ranges[4];
     uint8_t                  motion_threshold[40]; /**< 运动阈值 */
     uint8_t                  presence_threshold[40]; /**< 存在阈值 */
     uint16_t                 report_freq;
-    edq152_pro_work_mode_t   work_mode;
+    edq152_work_mode_t   work_mode;
     uint8_t                  radar_freq;
     uint8_t                  trigger_enable;
     uint16_t                 presence_detect_time;
@@ -189,27 +180,26 @@ typedef struct {
 
 /* edq152雷达实例 */
 typedef struct {
-    edq152_cmd_t       protocol; /**< 协议处理器实例 */
+    uint16_t           msg_id_counter;    /**< 消息ID计数器 */
     edq152_config_t    config;  /**< 雷达配置 */
     edq152_data_t      data; /**< 上报数据 */
-
-    ed_err_t(*protocol_init)(void); /**< 协议初始化函数 */
-    ed_err_t(*data_handle)(void); /**< 数据处理函数 */
-    uint8_t (*get_delay_presence)(void); /**< 获取延时有无人状态函数 */
-    ed_err_t(*set_detect_delay_time)(uint16_t delay_seconds); /**< 设置检测延时函数 */
-    ed_err_t(*set_detect_distance)(edq152_pro_channel_range_t channel_data); /**< 设置检测距离函数 */
-    ed_err_t(*set_sensitivity_motion)(uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置触发灵敏度函数 */
-    ed_err_t(*set_sensitivity_presence)(uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置持续存在灵敏度函数 */
-
+    uint8_t            *response_buffer;
+    uint8_t            *received_response;
+    uint16_t           received_response_len;
+    uint16_t           expected_msg_id;
+    uint8_t            ack_status;
 } edq152_t;
-
-
 
 extern const uint8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
 extern const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
 
- ed_err_t edq152_init(edq152_t* dev);
-
+ed_err_t edq152_init(edq152_t* self); /**< 初始化EDQ152设备 */
+ed_err_t edq152_data_handle(edq152_t* self); /**< 数据处理函数 */
+uint8_t  edq152_get_delay_presence(edq152_t* self); /**< 获取延时有无人状态函数 */
+ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds); /**< 设置检测延时函数 */
+ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t channel_data); /**< 设置检测距离函数 */
+ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置触发灵敏度函数 */
+ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置持续存在灵敏度函数 */
 
 
 #ifdef __cplusplus
