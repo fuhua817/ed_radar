@@ -916,13 +916,12 @@ ed_err_t edq152_set_baudrate(edq152_t* self, edq152_baudrate_t baudrate)
  * 
  * 该函数用于初始化EDQ152设备实例。
  */
-ed_err_t edq152_init(edq152_t* self)
+edq152_t* edq152_init(void)
 {
-    ed_err_t ret = ED_OK;
-    self = malloc(sizeof(edq152_t));
+    edq152_t* self = malloc(sizeof(edq152_t));
     if (self == NULL) {
         ESP_LOGE(TAG, "Failed to allocate memory for EDQ152 device");
-        return ED_ERR_NO_MEM;
+        return NULL;
     }
     memcpy(self, &edq152_default_config, sizeof(edq152_t)); // 初始化默认配置
     // 初始化设备实例
@@ -935,8 +934,8 @@ ed_err_t edq152_init(edq152_t* self)
     if (self->response_buffer == NULL) {
         ESP_LOGE(TAG, "Failed to allocate memory for EDQ152 response buffer");
         free(self);
-        return ED_ERR_NO_MEM;
+        return NULL;
     }
-    return ED_OK;
+    return self;
 }
 #endif

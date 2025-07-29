@@ -193,7 +193,7 @@ typedef struct {
 extern const uint8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
 extern const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
 
-ed_err_t edq152_init(edq152_t* self); /**< 初始化EDQ152设备 */
+edq152_t* edq152_init(void); /**< 初始化EDQ152设备 */
 ed_err_t edq152_data_handle(edq152_t* self); /**< 数据处理函数 */
 uint8_t  edq152_get_delay_presence(edq152_t* self); /**< 获取延时有无人状态函数 */
 ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds); /**< 设置检测延时函数 */

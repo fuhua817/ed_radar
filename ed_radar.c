@@ -176,13 +176,7 @@ void* ed_radar_creat(uint32_t module)
     switch(module)
     {
         case ED_RADAR_DEVICE_EDQ152:
-            edq152_t* dev = NULL;
-            ret = edq152_init(dev);
-            if (ret != ED_OK) {
-                ESP_LOGE(TAG, "EDQ152 init failed");
-                return NULL;
-            }
-            return dev;
+            return edq152_init();
         case ED_RADAR_DEVICE_UNKNOW:
         default:
             ESP_LOGE(TAG, "Unknow radar device type, please check ED_RADAR_DEVICE setting");
