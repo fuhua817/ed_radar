@@ -37,9 +37,9 @@ extern "C" {
 #endif
 
 /* 串口引脚定义 */
-#define ED_RADAR_PIN_TX               GPIO_NUM_4
+#define ED_RADAR_PIN_TX               GPIO_NUM_3
 #define ED_RADAR_PIN_RX               GPIO_NUM_6
-#define ED_RADAR_PIN_EN               GPIO_NUM_3
+#define ED_RADAR_PIN_EN               GPIO_NUM_4
 
 /* 使用软串口或硬串口时的定义 */
 #if (ED_RADAR_USE_SOFT_SERIAL == 0)
