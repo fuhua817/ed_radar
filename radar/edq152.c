@@ -567,6 +567,58 @@ ed_err_t edq152_data_handle(edq152_t* self)
 }
 
 /**
+ * @brief 设置雷达开关状态
+ * @param onoff 1 开启，0 关闭
+ * @return ED_OK 成功，其他值失败
+ * 该函数用于设置雷达的开关状态。
+ */
+ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff)
+{
+    if (onoff != 0 && onoff != 1) {
+        ESP_LOGE(TAG, "Invalid onoff value: %d", onoff);
+        return ED_FAIL;
+    }
+    uint8_t frame_buffer[1] = {onoff};
+    uint8_t *response;
+    uint16_t resp_len;
+    ESP_LOGD(TAG, "Setting radar on/off to %d...", onoff);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_RADAR_ONOFF, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
+    if (ret == ED_OK && resp_len >= 1)
+    {
+        ESP_LOGD(TAG, "Set radar on/off successfully: %d", onoff);
+        return ED_OK;
+    }
+    ESP_LOGE(TAG, "Failed to set radar on/off");
+    return ED_FAIL;
+}
+
+/**
+ * @brief 设置能量值上报开关
+ * @param onoff 1 开启，0 关闭
+ * @return ED_OK 成功，其他值失败
+ * 该函数用于设置能量值上报的开关状态。
+ * 如果 onoff 参数不是 0 或 1，则返回错误。
+ */
+ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff)
+{
+    if (onoff != 0 && onoff != 1) {
+        ESP_LOGE(TAG, "Invalid onoff value: %d", onoff);
+        return ED_FAIL;
+    }
+    uint8_t frame_buffer[1] = {onoff};
+    uint8_t *response;
+    uint16_t resp_len;
+    ESP_LOGD(TAG, "Setting energy notify on/off to %d...", onoff);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_ENERGY_NOTIFY_ONOFF, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
+    if (ret == ED_OK && resp_len >= 1)
+    {
+        ESP_LOGD(TAG, "Set energy notify on/off successfully: %d", onoff);
+        return ED_OK;
+    }
+    ESP_LOGE(TAG, "Failed to set energy notify on/off");
+    return ED_FAIL;
+}
+/**
  * @brief 获取雷达延时有无人状态
  * @return 1 有人，0 无人
  * 
