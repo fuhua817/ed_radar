@@ -566,31 +566,6 @@ ed_err_t edq152_data_handle(edq152_t* self)
     return ED_OK;
 }
 
-/**
- * @brief 设置雷达开关状态
- * @param onoff 1 开启，0 关闭
- * @return ED_OK 成功，其他值失败
- * 该函数用于设置雷达的开关状态。
- */
-ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff)
-{
-    if (onoff != 0 && onoff != 1) {
-        ESP_LOGE(TAG, "Invalid onoff value: %d", onoff);
-        return ED_FAIL;
-    }
-    uint8_t frame_buffer[1] = {onoff};
-    uint8_t *response;
-    uint16_t resp_len;
-    ESP_LOGD(TAG, "Setting radar on/off to %d...", onoff);
-    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_RADAR_ONOFF, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
-    if (ret == ED_OK && resp_len >= 1)
-    {
-        ESP_LOGD(TAG, "Set radar on/off successfully: %d", onoff);
-        return ED_OK;
-    }
-    ESP_LOGE(TAG, "Failed to set radar on/off");
-    return ED_FAIL;
-}
 
 /**
  * @brief 设置能量值上报开关
@@ -609,15 +584,18 @@ ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff)
     uint8_t *response;
     uint16_t resp_len;
     ESP_LOGD(TAG, "Setting energy notify on/off to %d...", onoff);
-    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_ENERGY_NOTIFY_ONOFF, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_DEBUG_MODE , frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
+        self->config.debug_mode = response[0]; // 更新配置
         ESP_LOGD(TAG, "Set energy notify on/off successfully: %d", onoff);
         return ED_OK;
     }
     ESP_LOGE(TAG, "Failed to set energy notify on/off");
     return ED_FAIL;
 }
+
+
 /**
  * @brief 获取雷达延时有无人状态
  * @return 1 有人，0 无人
@@ -961,6 +939,75 @@ ed_err_t edq152_set_baudrate(edq152_t* self, edq152_baudrate_t baudrate)
     ESP_LOGE(TAG, "Failed to set baudrate");
     return ED_FAIL;
 }
+
+/**
+ * @brief 恢复出厂设置
+ * @param self edq152_t 结构体指针
+ * @return ED_OK 成功，其他值失败
+ * 
+ * 该函数用于将雷达模块恢复到出厂默认设置。
+ * 执行此操作后，所有配置参数将重置为出厂默认值。
+ */
+ed_err_t edq152_factory_reset(edq152_t* self)
+{
+    if (self == NULL) {
+        ESP_LOGE(TAG, "edq152_factory_reset: self is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t frame_buffer[1] = {1}; // 发送1表示执行恢复出厂设置
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ESP_LOGI(TAG, "Performing factory reset...");
+    
+    // 发送恢复出厂设置命令
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self, 
+        EDQ152_PRO_OP_SET, 
+        EDQ152_PRO_TYPE_FACTORY_RESET, 
+        frame_buffer, 
+        1, 
+        &response, 
+        &resp_len, 
+        2000,  // 增加超时时间，因为恢复出厂设置可能需要更长时间
+        3      // 重试3次
+    );
+    
+    if (ret == ED_OK && resp_len >= 1) {
+        self->config.factory_reset = response[0];
+        
+        // 如果成功，重新加载默认配置
+        if (self->config.factory_reset == 1) {
+            // 恢复默认配置（除了运行时数据）
+            uint16_t msg_id_backup = self->msg_id_counter;
+            uint16_t expected_msg_id_backup = self->expected_msg_id;
+            uint8_t *response_buffer_backup = self->response_buffer;
+            uint8_t *received_response_backup = self->received_response;
+            uint16_t received_response_len_backup = self->received_response_len;
+            uint8_t ack_status_backup = self->ack_status;
+            
+            // 恢复默认配置
+            memcpy(&self->config, &edq152_default_config.config, sizeof(edq152_config_t));
+            memcpy(&self->data, &edq152_default_config.data, sizeof(edq152_data_t));
+            
+            // 恢复运行时数据
+            self->msg_id_counter = msg_id_backup;
+            self->expected_msg_id = expected_msg_id_backup;
+            self->response_buffer = response_buffer_backup;
+            self->received_response = received_response_backup;
+            self->received_response_len = received_response_len_backup;
+            self->ack_status = ack_status_backup;
+            
+            ESP_LOGI(TAG, "Factory reset completed successfully");
+            return ED_OK;
+        }
+    }
+    
+    ESP_LOGE(TAG, "Failed to perform factory reset");
+    return ED_FAIL;
+}
+
 /**
  * @brief 初始化EDQ152设备
  * @param dev 设备实例指针

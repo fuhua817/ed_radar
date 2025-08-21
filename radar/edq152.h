@@ -202,6 +202,7 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
 ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置持续存在灵敏度函数 */
 ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff); /**< 设置能量通知开关函数 */
 ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff); /**< 设置雷达开关状态函数 */
+ed_err_t edq152_factory_reset(edq152_t* self); /**< 恢复出厂设置函数 */
 
 #ifdef __cplusplus
 }
