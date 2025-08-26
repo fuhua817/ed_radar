@@ -1,9 +1,10 @@
 #include "ed_radar.h"
+#include "ed_common.h"
+#include "ed_log.h"
 
 
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
 #include <stdlib.h>
-#include "ed_common.h"
 #include "radar/edq152.h"
 
 const uint8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,15,15,15,15,15,15,15,15,15,15,10,10,10,10,10,10};//运动能量阈值
@@ -167,11 +168,11 @@ ed_err_t edq152_unescape_data(const uint8_t *src, uint16_t src_len, uint8_t *dst
 void edq152_update_msg_id(edq152_t* self)
 {
     if (self == NULL) {
-        ESP_LOGE(TAG, "edq152_update_msg_id: self is NULL");
+        ED_LOGE(TAG, "edq152_update_msg_id: self is NULL");
         return;
     }
     self->msg_id_counter++;
-    ESP_LOGD(TAG, "Updated message ID to %d", self->msg_id_counter);
+    ED_LOGD(TAG, "Updated message ID to %d", self->msg_id_counter);
 }
 
 /**
@@ -230,7 +231,7 @@ ed_err_t edq152_pack_data(uint16_t msg_id,  edq152_op_t op, edq152_type_t cmd,co
     edq152_escape_data(tmp_buffer, index, frame_buf, frame_len);
     // 帧尾
     frame_buf[(*frame_len)++] = EDQ152_PRO_FRAME_TAIL;
-    ESP_LOGD(TAG, "Build frame: op=0x%02X, cmd=0x%02X, len=%d", op, cmd, *frame_len);
+    ED_LOGD(TAG, "Build frame: op=0x%02X, cmd=0x%02X, len=%d", op, cmd, *frame_len);
     return ED_OK;
 }
 
@@ -301,7 +302,7 @@ ed_err_t edq152_send_response(uint16_t msg_id, edq152_type_t cmd, const uint8_t 
     // 帧尾
     frame_buf[index++] = EDQ152_PRO_FRAME_TAIL;
     *frame_len = index;
-    ESP_LOGD(TAG, "Build response frame: msg_id=%d, cmd=0x%02X, len=%d", msg_id, cmd, *frame_len);
+    ED_LOGD(TAG, "Build response frame: msg_id=%d, cmd=0x%02X, len=%d", msg_id, cmd, *frame_len);
     return ED_OK;
 }
 
@@ -349,7 +350,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
     edq152_update_msg_id(self);
     if (ret != ED_OK)
     {
-        ESP_LOGE(TAG, "build command frame failed: %d", ret);
+        ED_LOGE(TAG, "build command frame failed: %d", ret);
         return ret;
     }
     // 获取消息ID
@@ -371,7 +372,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
         counter++;
         if (counter > 233) /**< 如果等待超过1秒 */
         {
-            ESP_LOGW(TAG, "ACK not received after 233ms"); 
+            ED_LOGW(TAG, "ACK not received after 233ms"); 
             return ED_FAIL; /**< 跳出等待ACK的循环 */
         }
     }
@@ -379,7 +380,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
     {
         *response = self->received_response;
         *resp_len = self->received_response_len;
-        ESP_LOGD(TAG, "Received response: %d bytes", *resp_len);
+        ED_LOGD(TAG, "Received response: %d bytes", *resp_len);
     }
     return ED_OK;
 }
@@ -443,7 +444,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
             rev_len = ed_radar_receive_data(&frame_buffer[1], 1);
             if(frame_buffer[1] == EDQ152_PRO_FRAME_HEADER_2)
             {
-                ESP_LOGD(TAG, "Frame header found: %02X %02X", frame_buffer[0], frame_buffer[1]);
+                ED_LOGD(TAG, "Frame header found: %02X %02X", frame_buffer[0], frame_buffer[1]);
                 break;
             }
             else
@@ -467,7 +468,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
             counter++;
             if(counter > 10) // 如果连续5次没有接收到数据，则认为接收失败
             {
-                ESP_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
+                ED_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
                 return ED_FAIL;
             }
             vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
@@ -479,10 +480,10 @@ ed_err_t edq152_data_handle(edq152_t* self)
     }
     total_len = (frame_buffer[index] << 8) | (frame_buffer[index+1]); // 获取帧长度
     index += 2; // 跳过长度字段
-    ESP_LOGD(TAG, "Received frame length: %d", total_len);
+    ED_LOGD(TAG, "Received frame length: %d", total_len);
     if(total_len < EDQ152_PRO_MIN_FRAME_LEN || total_len > EDQ152_PRO_MAX_FRAME_LEN)
     {
-        ESP_LOGE(TAG, "Invalid frame length: %d", total_len);
+        ED_LOGE(TAG, "Invalid frame length: %d", total_len);
         return ED_FAIL;
     }
     // 读取剩余数据
@@ -497,7 +498,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
             counter++;
             if(counter > 10) // 如果连续5次没有接收到数据，则认为接收失败
             {
-                ESP_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
+                ED_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
                 return ED_FAIL;
             }
             vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
@@ -510,13 +511,13 @@ ed_err_t edq152_data_handle(edq152_t* self)
     // 读取帧尾
     if(frame_buffer[total_len - 1] != EDQ152_PRO_FRAME_TAIL)
     {
-        ESP_LOGE(TAG, "Invalid frame tail: %02X", frame_buffer[total_len - 1]);
+        ED_LOGE(TAG, "Invalid frame tail: %02X", frame_buffer[total_len - 1]);
         return ED_FAIL;
     }
     // 计算校验和
     if(frame_buffer[total_len - 2] != edq152_checksum(frame_buffer, total_len - 2))
     {
-        ESP_LOGE(TAG, "Checksum error");
+        ED_LOGE(TAG, "Checksum error");
         return ED_FAIL;
     }
      /**< 检查帧信息*/
@@ -526,13 +527,13 @@ ed_err_t edq152_data_handle(edq152_t* self)
     cmd     = frame_buffer[index++];
     tlv_len = (frame_buffer[index++] << 8);
     tlv_len |= frame_buffer[index++];
-    ESP_LOGD(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
+    ED_LOGD(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
     // 处理响应
     if (op == EDQ152_PRO_OP_REPORT && msg_id == self->expected_msg_id)
     { // REPORT响应
         if (tlv_len > 0 && tlv_len <= sizeof(self->response_buffer))
         {
-            ESP_LOGD(TAG, "Received REPORT response data");
+            ED_LOGD(TAG, "Received REPORT response data");
             memcpy(self->response_buffer, &frame_buffer[index], (uint8_t)tlv_len);
             self->received_response = self->response_buffer;
             self->received_response_len = tlv_len;
@@ -541,11 +542,11 @@ ed_err_t edq152_data_handle(edq152_t* self)
     }
     else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_REPORT_DATA)
     { // 主动状态上报
-        ESP_LOGD(TAG, "Received radar status report data");
+        ED_LOGD(TAG, "Received radar status report data");
         if (tlv_len > 0)
         {
             self->data.channel_count = frame_buffer[index++];
-            ESP_LOGD(TAG, "Channel count: %d", self->data.channel_count);
+            ED_LOGD(TAG, "Channel count: %d", self->data.channel_count);
             for (int i = 0; i < self->data.channel_count; i++)
             {
                 self->data.channels[i].channel = frame_buffer[index++];
@@ -555,7 +556,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
                 self->data.channels[i].target_distance = (frame_buffer[index++] << 8);
                 self->data.channels[i].target_distance |= frame_buffer[index++];
                 self->data.channels[i].target_angle = (int8_t)frame_buffer[index++];
-                ESP_LOGD(TAG, "  Channel%d: Present=%d, Status=%d, Motion=%d, Distance=%dmm, Angle=%d°",
+                ED_LOGD(TAG, "  Channel%d: Present=%d, Status=%d, Motion=%d, Distance=%dmm, Angle=%d°",
                        self->data.channels[i].channel, self->data.channels[i].delay_presence, 
                        self->data.channels[i].target_state, self->data.channels[i].motion_direction, 
                        self->data.channels[i].target_distance, self->data.channels[i].target_angle);
@@ -565,6 +566,36 @@ ed_err_t edq152_data_handle(edq152_t* self)
     }
     return ED_OK;
 }
+
+
+/**
+ * @brief 设置能量值上报开关
+ * @param onoff 1 开启，0 关闭
+ * @return ED_OK 成功，其他值失败
+ * 该函数用于设置能量值上报的开关状态。
+ * 如果 onoff 参数不是 0 或 1，则返回错误。
+ */
+ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff)
+{
+    if (onoff != 0 && onoff != 1) {
+        ED_LOGE(TAG, "Invalid onoff value: %d", onoff);
+        return ED_FAIL;
+    }
+    uint8_t frame_buffer[1] = {onoff};
+    uint8_t *response;
+    uint16_t resp_len;
+    ED_LOGD(TAG, "Setting energy notify on/off to %d...", onoff);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_DEBUG_MODE , frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
+    if (ret == ED_OK && resp_len >= 1)
+    {
+        self->config.debug_mode = response[0]; // 更新配置
+        ED_LOGD(TAG, "Set energy notify on/off successfully: %d", onoff);
+        return ED_OK;
+    }
+    ED_LOGE(TAG, "Failed to set energy notify on/off");
+    return ED_FAIL;
+}
+
 
 /**
  * @brief 获取雷达延时有无人状态
@@ -598,22 +629,22 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     if (delay_seconds < 2) {
         delay_seconds = 2; // 最小延时为2秒
     }
-    ESP_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
+    ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
     frame_buffer[1] = delay_seconds & 0xFF;
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_DETECT_DELAY, frame_buffer, 2, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
         // self->config.detect_delay = delay_seconds;
-        // ESP_LOGD(TAG, "Set detect delay time successfully: %d", self->config.detect_delay);
+        // ED_LOGD(TAG, "Set detect delay time successfully: %d", self->config.detect_delay);
         // return ED_OK;
         
         uint16_t new_delay = (response[0] << 8) | response[1];
         self->config.detect_delay = new_delay;
-        ESP_LOGD(TAG, "Set detection delay successfully: %d seconds", new_delay);
+        ED_LOGD(TAG, "Set detection delay successfully: %d seconds", new_delay);
         return ED_OK;
     }
-    ESP_LOGE(TAG, "Failed to set detect delay time");
+    ED_LOGE(TAG, "Failed to set detect delay time");
     return ED_FAIL;
 
 }
@@ -625,39 +656,39 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
 ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t channel_data)
 {
     if (channel_data.channel < 1 || channel_data.channel > 4) {
-        ESP_LOGE(TAG, "Invalid channel number: %d", channel_data.channel);
+        ED_LOGE(TAG, "Invalid channel number: %d", channel_data.channel);
         return ED_FAIL;
     }
     if (channel_data.max_motion_angle < -90 || channel_data.max_motion_angle > 90) {
-        ESP_LOGE(TAG, "Invalid max_motion_angle: %d ", channel_data.max_motion_angle);
+        ED_LOGE(TAG, "Invalid max_motion_angle: %d ", channel_data.max_motion_angle);
         return ED_FAIL;
     }
     if (channel_data.min_motion_angle < -90 || channel_data.min_motion_angle > 90) {
-        ESP_LOGE(TAG, "Invalid min_motion_angle: %d ", channel_data.min_motion_angle);
+        ED_LOGE(TAG, "Invalid min_motion_angle: %d ", channel_data.min_motion_angle);
         return ED_FAIL;
     }
     if (channel_data.max_presence_angle < -90 || channel_data.max_presence_angle > 90) {
-        ESP_LOGE(TAG, "Invalid max_presence_angle: %d ", channel_data.max_presence_angle);
+        ED_LOGE(TAG, "Invalid max_presence_angle: %d ", channel_data.max_presence_angle);
         return ED_FAIL;
     }
     if (channel_data.min_presence_angle < -90 || channel_data.min_presence_angle > 90) {
-        ESP_LOGE(TAG, "Invalid min_presence_angle: %d ", channel_data.min_presence_angle);
+        ED_LOGE(TAG, "Invalid min_presence_angle: %d ", channel_data.min_presence_angle);
         return ED_FAIL;
     }
     if (channel_data.max_motion_dist > 6000) {
-        ESP_LOGE(TAG, "Invalid max_motion_dist: %d mm", channel_data.max_motion_dist);
+        ED_LOGE(TAG, "Invalid max_motion_dist: %d mm", channel_data.max_motion_dist);
         return ED_FAIL;
     }
     if (channel_data.min_motion_dist > 6000) {
-        ESP_LOGE(TAG, "Invalid min_motion_dist: %d mm", channel_data.min_motion_dist);
+        ED_LOGE(TAG, "Invalid min_motion_dist: %d mm", channel_data.min_motion_dist);
         return ED_FAIL;
     }
     if (channel_data.max_presence_dist > 6000) {
-        ESP_LOGE(TAG, "Invalid max_presence_dist: %d mm", channel_data.max_presence_dist);
+        ED_LOGE(TAG, "Invalid max_presence_dist: %d mm", channel_data.max_presence_dist);
         return ED_FAIL;
     }
     if (channel_data.min_presence_dist > 6000) {
-        ESP_LOGE(TAG, "Invalid min_presence_dist: %d mm", channel_data.min_presence_dist);
+        ED_LOGE(TAG, "Invalid min_presence_dist: %d mm", channel_data.min_presence_dist);
         return ED_FAIL;
     }   
     // 构建命令帧
@@ -677,11 +708,11 @@ ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t chann
     frame_buffer[12] = (uint8_t)channel_data.max_presence_angle;
     uint8_t *response;
     uint16_t resp_len;  
-    ESP_LOGD(TAG, "Setting detect distance for channel %d", channel_data.channel);
+    ED_LOGD(TAG, "Setting detect distance for channel %d", channel_data.channel);
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_CHANNEL_RANGE, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     { 
-        ESP_LOGD(TAG, "Set detect distance successfully for channel %d", channel_data.channel);
+        ED_LOGD(TAG, "Set detect distance successfully for channel %d", channel_data.channel);
         // 更新配置
         self->config.channel_ranges[channel_data.channel - 1].channel = channel_data.channel;
         self->config.channel_ranges[channel_data.channel - 1].max_motion_angle = channel_data.max_motion_angle;
@@ -692,14 +723,14 @@ ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t chann
         self->config.channel_ranges[channel_data.channel - 1].min_motion_dist = channel_data.min_motion_dist;
         self->config.channel_ranges[channel_data.channel - 1].max_presence_dist = channel_data.max_presence_dist;
         self->config.channel_ranges[channel_data.channel - 1].min_presence_dist = channel_data.min_presence_dist;
-        ESP_LOGD(TAG, "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
+        ED_LOGD(TAG, "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
                     channel_data.channel, channel_data.max_motion_angle, channel_data.min_motion_angle,
                     channel_data.max_presence_angle, channel_data.min_presence_angle,
                     channel_data.max_motion_dist, channel_data.min_motion_dist,
                     channel_data.max_presence_dist, channel_data.min_presence_dist);
         return ED_OK;
     }
-    ESP_LOGE(TAG, "Failed to set detect distance for channel %d", channel_data.channel);
+    ED_LOGE(TAG, "Failed to set detect distance for channel %d", channel_data.channel);
     return ED_FAIL;
 }
 /**
@@ -714,7 +745,7 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
 {
     if(door + channel_num > 41)
     {
-        ESP_LOGE(TAG, "Invalid door number: %d", door);
+        ED_LOGE(TAG, "Invalid door number: %d", door);
         return ED_FAIL;
     }
     // 构建命令帧
@@ -725,26 +756,26 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
         if (sensitivity[i] > 100) 
         {
             sensitivity[i] = 100; // 限制灵敏度值在1-100之间
-            ESP_LOGW(TAG, "Invalid sensitivity[%d] value: %d, set to 100", i, sensitivity[i]);
+            ED_LOGW(TAG, "Invalid sensitivity[%d] value: %d, set to 100", i, sensitivity[i]);
         }
         frame_buffer[i+1] = sensitivity[i]; // 灵敏度值 
     }
     uint8_t *response;
     uint16_t resp_len;
-    ESP_LOGD(TAG, "Setting motion sensitivity ");
+    ED_LOGD(TAG, "Setting motion sensitivity ");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_MOTION_THRESHOLD, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
-        ESP_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
+        ED_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
         // 更新配置
         for(int i = 0; i < channel_num; i++)
         {
             self->config.motion_threshold[door+i] = sensitivity[i];
-            ESP_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
+            ED_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
         }
         return ED_OK;
     }
-    ESP_LOGE(TAG, "Failed to set motion sensitivity"); 
+    ED_LOGE(TAG, "Failed to set motion sensitivity"); 
     return ED_FAIL;
 }
 
@@ -758,7 +789,7 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
 
     if(door + channel_num > 41)
     {
-        ESP_LOGE(TAG, "Invalid door number: %d", door);
+        ED_LOGE(TAG, "Invalid door number: %d", door);
         return ED_FAIL;
     }
     // 构建命令帧
@@ -769,26 +800,26 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
         if (sensitivity[i] > 100) 
         {
             sensitivity[i] = 100; // 限制灵敏度值在1-100之间
-            ESP_LOGW(TAG, "Invalid sensitivity[%d] value: %d, set to 100", i, sensitivity[i]);
+            ED_LOGW(TAG, "Invalid sensitivity[%d] value: %d, set to 100", i, sensitivity[i]);
         }
         frame_buffer[i+1] = sensitivity[i]; // 灵敏度值 
     }
     uint8_t *response;
     uint16_t resp_len;
-    ESP_LOGD(TAG, "Setting motion sensitivity ");
+    ED_LOGD(TAG, "Setting motion sensitivity ");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_MOTION_THRESHOLD, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
-        ESP_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
+        ED_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
         // 更新配置
         for(int i = 0; i < channel_num; i++)
         {
             self->config.presence_threshold[door+i] = sensitivity[i];
-            ESP_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
+            ED_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
         }
         return ED_OK;
     }
-    ESP_LOGE(TAG, "Failed to set motion sensitivity"); 
+    ED_LOGE(TAG, "Failed to set motion sensitivity"); 
     return ED_FAIL;
 }
 /**
@@ -799,14 +830,14 @@ ed_err_t edq152_get_product_info(edq152_t* self)
     uint8_t *response;
     uint16_t resp_len;
 
-    ESP_LOGD(TAG, "getting product information");
+    ED_LOGD(TAG, "getting product information");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_GET, EDQ152_PRO_TYPE_PRODUCT_INFO, NULL, 0, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 3)
     {
         self->config.protocol_version = response[0];
         self->config.vendor_id = (response[1] << 8) | response[2];
 
-        ESP_LOGD(TAG, "product info: protocol version=0x%02X, manufacture ID=0x%04X",
+        ED_LOGD(TAG, "product info: protocol version=0x%02X, manufacture ID=0x%04X",
                self->config.protocol_version, self->config.vendor_id);
         return ED_OK;
     }
@@ -820,7 +851,7 @@ ed_err_t edq152_get_module_info(edq152_t* self)
 {
     uint8_t *response;
     uint16_t resp_len;
-    ESP_LOGD(TAG, "Getting module info...");
+    ED_LOGD(TAG, "Getting module info...");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_GET, EDQ152_PRO_TYPE_MODULE_INFO, NULL, 0, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 16)
     {
@@ -829,12 +860,12 @@ ed_err_t edq152_get_module_info(edq152_t* self)
         memcpy(self->config.firmware_version, &response[10], 6);
         self->config.firmware_version[6] = '\0';
 
-        ESP_LOGD(TAG, "Module info: Device ID=%s, Firmware version=%s",
+        ED_LOGD(TAG, "Module info: Device ID=%s, Firmware version=%s",
                self->config.device_id, self->config.firmware_version);
         return ED_OK;
     }
 
-    ESP_LOGE(TAG, "Failed to get module info");
+    ED_LOGE(TAG, "Failed to get module info");
     return ED_FAIL;
 }
 /**
@@ -846,18 +877,18 @@ ed_err_t edq152_set_report_frequency(edq152_t* self, uint16_t freq_100ms)
     uint8_t *response;
     uint16_t resp_len;
 
-    ESP_LOGD(TAG, "Setting report frequency to %d*100ms...", freq_100ms);
+    ED_LOGD(TAG, "Setting report frequency to %d*100ms...", freq_100ms);
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_REPORT_FREQ, frame_buffer, 2, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 2)
     {
         uint16_t new_freq = (response[0] << 8) | response[1];
         self->config.report_freq = new_freq;
 
-        ESP_LOGD(TAG, "Set report frequency successfully: %d*100ms", new_freq);
+        ED_LOGD(TAG, "Set report frequency successfully: %d*100ms", new_freq);
         return ED_OK;
     }
 
-    ESP_LOGE(TAG, "Failed to set report frequency");
+    ED_LOGE(TAG, "Failed to set report frequency");
     return ED_FAIL;
 }
 
@@ -870,18 +901,18 @@ static ed_err_t edq152_set_work_mode(edq152_t* self, uint8_t mode)
     uint8_t *response;
     uint16_t resp_len;
 
-    ESP_LOGD(TAG, "Setting work mode to %s...", (mode == 1) ? "Normal" : "Off");
+    ED_LOGD(TAG, "Setting work mode to %s...", (mode == 1) ? "Normal" : "Off");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_WORK_MODE, frame_buffer, 1, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
         self->config.work_mode = response[0];
 
-        ESP_LOGD(TAG, "Set work mode successfully: %s",
+        ED_LOGD(TAG, "Set work mode successfully: %s",
                (self->config.work_mode == 1) ? "Normal" : "Off");
         return ED_OK;
     }
 
-    ESP_LOGE(TAG, "Failed to set work mode");
+    ED_LOGE(TAG, "Failed to set work mode");
     return ED_FAIL;
 }
 
@@ -898,17 +929,86 @@ ed_err_t edq152_set_baudrate(edq152_t* self, edq152_baudrate_t baudrate)
     uint8_t frame_buffer[1] = {baudrate};
     uint8_t *response;
     uint16_t resp_len;
-    ESP_LOGD(TAG, "Setting baudrate to %ld...", edq152_get_baudrate_value(baudrate));
+    ED_LOGD(TAG, "Setting baudrate to %ld...", edq152_get_baudrate_value(baudrate));
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_BAUDRATE, frame_buffer, 1, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
         self->config.baudrate = response[0];
-        ESP_LOGD(TAG, "Set baudrate successfully: %ld", edq152_get_baudrate_value(self->config.baudrate));
+        ED_LOGD(TAG, "Set baudrate successfully: %ld", edq152_get_baudrate_value(self->config.baudrate));
         return ED_OK;
     }
-    ESP_LOGE(TAG, "Failed to set baudrate");
+    ED_LOGE(TAG, "Failed to set baudrate");
     return ED_FAIL;
 }
+
+/**
+ * @brief 恢复出厂设置
+ * @param self edq152_t 结构体指针
+ * @return ED_OK 成功，其他值失败
+ * 
+ * 该函数用于将雷达模块恢复到出厂默认设置。
+ * 执行此操作后，所有配置参数将重置为出厂默认值。
+ */
+ed_err_t edq152_factory_reset(edq152_t* self)
+{
+    if (self == NULL) {
+        ED_LOGE(TAG, "edq152_factory_reset: self is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t frame_buffer[1] = {1}; // 发送1表示执行恢复出厂设置
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGI(TAG, "Performing factory reset...");
+    
+    // 发送恢复出厂设置命令
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self, 
+        EDQ152_PRO_OP_SET, 
+        EDQ152_PRO_TYPE_FACTORY_RESET, 
+        frame_buffer, 
+        1, 
+        &response, 
+        &resp_len, 
+        2000,  // 增加超时时间，因为恢复出厂设置可能需要更长时间
+        3      // 重试3次
+    );
+    
+    if (ret == ED_OK && resp_len >= 1) {
+        self->config.factory_reset = response[0];
+        
+        // 如果成功，重新加载默认配置
+        if (self->config.factory_reset == 1) {
+            // 恢复默认配置（除了运行时数据）
+            uint16_t msg_id_backup = self->msg_id_counter;
+            uint16_t expected_msg_id_backup = self->expected_msg_id;
+            uint8_t *response_buffer_backup = self->response_buffer;
+            uint8_t *received_response_backup = self->received_response;
+            uint16_t received_response_len_backup = self->received_response_len;
+            uint8_t ack_status_backup = self->ack_status;
+            
+            // 恢复默认配置
+            memcpy(&self->config, &edq152_default_config.config, sizeof(edq152_config_t));
+            memcpy(&self->data, &edq152_default_config.data, sizeof(edq152_data_t));
+            
+            // 恢复运行时数据
+            self->msg_id_counter = msg_id_backup;
+            self->expected_msg_id = expected_msg_id_backup;
+            self->response_buffer = response_buffer_backup;
+            self->received_response = received_response_backup;
+            self->received_response_len = received_response_len_backup;
+            self->ack_status = ack_status_backup;
+            
+            ED_LOGI(TAG, "Factory reset completed successfully");
+            return ED_OK;
+        }
+    }
+    
+    ED_LOGE(TAG, "Failed to perform factory reset");
+    return ED_FAIL;
+}
+
 /**
  * @brief 初始化EDQ152设备
  * @param dev 设备实例指针
@@ -920,7 +1020,7 @@ edq152_t* edq152_init(void)
 {
     edq152_t* self = malloc(sizeof(edq152_t));
     if (self == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate memory for EDQ152 device");
+        ED_LOGE(TAG, "Failed to allocate memory for EDQ152 device");
         return NULL;
     }
     memcpy(self, &edq152_default_config, sizeof(edq152_t)); // 初始化默认配置
@@ -932,7 +1032,7 @@ edq152_t* edq152_init(void)
     self->ack_status = 0; /**< 初始化ACK状态 */
     self->response_buffer = malloc(ED_RADAR_UART_BUFFER_SIZE);
     if (self->response_buffer == NULL) {
-        ESP_LOGE(TAG, "Failed to allocate memory for EDQ152 response buffer");
+        ED_LOGE(TAG, "Failed to allocate memory for EDQ152 response buffer");
         free(self);
         return NULL;
     }

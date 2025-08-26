@@ -10,6 +10,7 @@
 #include "driver/gpio.h"
 #include "esp_log.h"
 #include "esp_err.h"
+#include "ed_log.h"
 #include "ed_radar.h"
 #include "radar/edq152.h"
 
@@ -45,13 +46,13 @@ ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
     int sent = uart_write_bytes(ED_RADAR_UART_NUM, frame, len);
     if (sent != len)
     {
-        ESP_LOGE(TAG, "UART send failed: wanted%d, real%d", len, sent);
+        ED_LOGE(TAG, "UART send failed: wanted%d, real%d", len, sent);
         return ED_FAIL;
     }
     // 打印发送的帧数据
     for (int i = 0; i < len; i++)
     {
-        ESP_LOGD(TAG, "sending %02X", frame[i]);
+        ED_LOGD(TAG, "sending %02X", frame[i]);
     }
 #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
     // 使用软串口发送数据
@@ -59,10 +60,10 @@ ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
     {
         if (ed_sws_write(sws_radar, frame[i]) != ED_OK)
         {
-            ESP_LOGE(TAG, "Soft serial send failed at byte %d", i);
+            ED_LOGE(TAG, "Soft serial send failed at byte %d", i);
             return ED_FAIL;
         }
-        ESP_LOGD(TAG, "sending %02X", frame[i]);
+        ED_LOGD(TAG, "sending %02X", frame[i]);
     }
 #endif
     return ED_OK;
@@ -79,7 +80,7 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
 {
     if (data == NULL)
     {
-        ESP_LOGE(TAG, "invalid data pointer");
+        ED_LOGE(TAG, "invalid data pointer");
         return 0;
     }
     // 接收数据从IOT模块
@@ -87,12 +88,12 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     int rev_len = uart_read_bytes(ED_RADAR_UART_NUM, data, len, 100 / portTICK_PERIOD_MS);
     if (rev_len < 0)
     {
-        ESP_LOGE(TAG, "Failed to read data from radar module");
+        ED_LOGE(TAG, "Failed to read data from radar module");
         return 0;
     }
     for(int i = 0; i < rev_len; i++)
     {
-        ESP_LOGD(TAG, "Received data: %02X", data[i]);
+        ED_LOGD(TAG, "Received data: %02X", data[i]);
     }
 #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
     // 使用软串口接收数据
@@ -106,7 +107,7 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     for(int i = 0; i < rev_len; i++)
     {
         data[i] = ed_sws_read(sws_radar);
-        ESP_LOGD(TAG, "Received data: %02X", data[i]);
+        ED_LOGD(TAG, "Received data: %02X", data[i]);
     }
 #endif
     return rev_len;
@@ -131,7 +132,7 @@ void* ed_radar_creat(uint32_t module)
     };
     ret = gpio_config(&io_conf);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "RADAR enable pin config failed");
+        ED_LOGE(TAG, "RADAR enable pin config failed");
         return NULL;
     }
     ed_radar_enable(0);
@@ -148,19 +149,19 @@ void* ed_radar_creat(uint32_t module)
     ret = uart_driver_install(ED_RADAR_UART_NUM, ED_RADAR_UART_BUFFER_SIZE, ED_RADAR_UART_BUFFER_SIZE, 0, NULL, 0);
     if (ret != ED_OK)
     {
-        ESP_LOGE(TAG, "uart driver install failed");
+        ED_LOGE(TAG, "uart driver install failed");
         return NULL;
     }
     ret = uart_param_config(ED_RADAR_UART_NUM, &uart_config);
     if (ret != ED_OK)
     {
-        ESP_LOGE(TAG, "uart params set failed");
+        ED_LOGE(TAG, "uart params set failed");
         return NULL;
     }
     ret = uart_set_pin(ED_RADAR_UART_NUM, ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (ret != ED_OK)
     {
-        ESP_LOGE(TAG, "uart pins set failed");
+        ED_LOGE(TAG, "uart pins set failed");
         return NULL;
     }
     #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
@@ -168,7 +169,7 @@ void* ed_radar_creat(uint32_t module)
     sws_radar = ed_sws_creat(ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, false, ED_RADAR_UART_BUFFER_SIZE);
     ret |= ed_sws_open(sws_radar, baudrate);
     if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "soft serial open failed");
+        ED_LOGE(TAG, "soft serial open failed");
         return ret;
     }
     #endif
@@ -179,7 +180,7 @@ void* ed_radar_creat(uint32_t module)
             return edq152_init();
         case ED_RADAR_DEVICE_UNKNOW:
         default:
-            ESP_LOGE(TAG, "Unknow radar device type, please check ED_RADAR_DEVICE setting");
+            ED_LOGE(TAG, "Unknow radar device type, please check ED_RADAR_DEVICE setting");
             return NULL;
     }
 }

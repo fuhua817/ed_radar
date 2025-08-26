@@ -5,6 +5,7 @@ set(COMPONENT_REQUIRES
         driver
         ed_common
         ed_software_serial
+        ed_log
 )
 set(COMPONENT_SRCS  "ed_radar.c" 
                 "radar/edq152.c"
