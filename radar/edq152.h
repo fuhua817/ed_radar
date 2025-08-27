@@ -155,39 +155,39 @@ typedef struct {
 
 /* 默认配置参数 */
 typedef struct {
-    uint8_t                  is_connected; /**< 是否已连接 */
-    uint8_t                  protocol_version;
-    uint16_t                 vendor_id;
-    char                     device_id[16];
-    char                     firmware_version[8];
-    edq152_baudrate_t    baudrate;
-    uint16_t                 detect_delay;
-    uint16_t                 lock_time;
-    uint8_t                  channel_count;
-    edq152_channel_range_t channel_ranges[4];
-    uint8_t                  motion_threshold[40]; /**< 运动阈值 */
-    uint8_t                  presence_threshold[40]; /**< 存在阈值 */
-    uint16_t                 report_freq;
-    edq152_work_mode_t   work_mode;
-    uint8_t                  radar_freq;
-    uint8_t                  trigger_enable;
-    uint16_t                 presence_detect_time;
-    uint8_t                  force_no_person_30min;
-    uint8_t                  debug_mode;
-    uint8_t                  factory_reset;
+    uint8_t   is_connected;           /**< 是否已连接（1=已连接，0=未连接） */
+    uint8_t   protocol_version;       /**< 协议版本号 */
+    uint16_t  vendor_id;              /**< 厂商ID */
+    char      device_id[16];          /**< 设备ID字符串 */
+    char      firmware_version[8];    /**< 固件版本字符串 */
+    edq152_baudrate_t baudrate;       /**< 波特率配置 */
+    uint16_t  detect_delay;           /**< 检测延时，单位：秒 */
+    uint16_t  lock_time;              /**< 闭锁时间，单位：秒 */
+    uint8_t   channel_count;          /**< 检测通道数量 */
+    edq152_channel_range_t channel_ranges[4]; /**< 各通道检测参数（最多4通道） */
+    uint8_t   motion_threshold[40];   /**< 运动阈值数组（40点） */
+    uint8_t   presence_threshold[40]; /**< 存在阈值数组（40点） */
+    uint16_t  report_freq;            /**< 状态上报频率，单位：100ms */
+    edq152_work_mode_t work_mode;     /**< 雷达工作模式 */
+    uint8_t   radar_freq;             /**< 雷达频率（预留） */
+    uint8_t   trigger_enable;         /**< 触发使能标志 */
+    uint16_t  presence_detect_time;   /**< 无人后持续存在检测时间，单位：秒 */
+    uint8_t   force_no_person_30min;  /**< 30分钟无人强制进入无人功能开关 */
+    uint8_t   debug_mode;             /**< 调试模式/能量值上报开关 */               
+    uint8_t   factory_reset;          /**< 恢复出厂设置标志 */
 } edq152_config_t;
-
+                                                                
 
 /* edq152雷达实例 */
 typedef struct {
-    uint16_t           msg_id_counter;    /**< 消息ID计数器 */
-    edq152_config_t    config;  /**< 雷达配置 */
-    edq152_data_t      data; /**< 上报数据 */
-    uint8_t            *response_buffer;
-    uint8_t            *received_response;
-    uint16_t           received_response_len;
-    uint16_t           expected_msg_id;
-    uint8_t            ack_status;
+    uint16_t           msg_id_counter;        /**< 消息ID计数器，每发一帧自增，用于区分请求/响应 */
+    edq152_config_t    config;                /**< 雷达配置参数结构体，包含所有可配置项 */
+    edq152_data_t      data;                  /**< 雷达上报数据结构体，保存最新通道数据 */
+    uint8_t           *response_buffer;       /**< 响应数据缓冲区指针，存放接收的原始数据 */
+    uint8_t           *received_response;     /**< 指向已接收响应数据的指针，便于处理 */
+    uint16_t           received_response_len; /**< 已接收响应数据的长度 */
+    uint16_t           expected_msg_id;       /**< 等待响应的消息ID，用于匹配ACK/REPORT */
+    uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
 } edq152_t;
 
 extern const uint8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
@@ -203,6 +203,8 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
 ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff); /**< 设置能量通知开关函数 */
 ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff); /**< 设置雷达开关状态函数 */
 ed_err_t edq152_factory_reset(edq152_t* self); /**< 恢复出厂设置函数 */
+
+ed_err_t edq152_get_product_info(edq152_t* self);//临时测试串口用
 
 #ifdef __cplusplus
 }

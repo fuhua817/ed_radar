@@ -12,43 +12,44 @@ const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {100,100,40,30,20,20,20,10,10,
 
 static const char *TAG           = "edq152";
 
+// EDQ152默认配置结构体
 static const edq152_t edq152_default_config = {
     .msg_id_counter = 0,    /**< 消息ID计数器 */
-    /* 默认配置 */
+    /* 默认配置参数 */
     .config = {
-        .protocol_version = 0x20,  // V2.0
-        .vendor_id = 0X4544,       // 示例厂商ID "ED"
-        .device_id = "EDQ152_VB",
-        .firmware_version = "V2.0.0",
-        .baudrate = EDQ152_PRO_BAUD_256000,
-        .detect_delay = 10,
-        .lock_time = 2,
-        .channel_count = 1,
+        .protocol_version = 0x20,  // 协议版本，0x20=V2.0
+        .vendor_id = 0X4544,       // 厂商ID，"ED"
+        .device_id = "EDQ152_VB", // 设备ID字符串
+        .firmware_version = "V2.0.0", // 固件版本
+        .baudrate = EDQ152_PRO_BAUD_256000, // 默认波特率256000
+        .detect_delay = 10,        // 检测延时，单位：秒
+        .lock_time = 2,            // 锁定时间，单位：秒
+        .channel_count = 1,        // 通道数量
         .channel_ranges = {
             {
-                .channel = 1,
-                .min_motion_dist = 500,
-                .max_motion_dist = 5500,
-                .min_motion_angle = -90,
-                .max_motion_angle = 90,
-                .min_presence_dist = 500,
-                .max_presence_dist = 5500,
-                .min_presence_angle = -90,
-                .max_presence_angle = 90
+                .channel = 1,             // 通道号
+                .min_motion_dist = 500,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 500, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
             }
         },
-        .report_freq = 1,
-        .work_mode = EDQ152_PRO_MODE_NORMAL,
-        .radar_freq = 0,
-        .trigger_enable = 1,
-        .presence_detect_time = 0,
-        .force_no_person_30min = 0,
-        .debug_mode = 0,
-        .factory_reset = 0,
+        .report_freq = 1,          // 状态上报频率，单位：100ms
+        .work_mode = EDQ152_PRO_MODE_NORMAL, // 工作模式，正常
+        .radar_freq = 0,           // 雷达频率（预留）
+        .trigger_enable = 1,       // 触发使能
+        .presence_detect_time = 0, // 存在检测时间，单位：秒
+        .force_no_person_30min = 0,// 30分钟无人强制标志
+        .debug_mode = 0,           // 调试模式/能量上报开关
+        .factory_reset = 0,        // 恢复出厂设置标志
     },
     .data = {
-        .data_changed = 0,
-        .channel_count = 0,
+        .data_changed = 0,         // 数据是否已更新
+        .channel_count = 0,        // 当前通道数量
     },
 };
 
@@ -529,9 +530,10 @@ ed_err_t edq152_data_handle(edq152_t* self)
     tlv_len |= frame_buffer[index++];
     ED_LOGD(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
     // 处理响应
-    if (op == EDQ152_PRO_OP_REPORT && msg_id == self->expected_msg_id)
-    { // REPORT响应
-        if (tlv_len > 0 && tlv_len <= sizeof(self->response_buffer))
+    if (op == EDQ152_PRO_OP_REPORT && msg_id == self->expected_msg_id)//
+    { // REPORT响应    
+        ED_LOGD(TAG, "REPORT");
+        if (tlv_len > 0 && tlv_len <= ED_RADAR_UART_BUFFER_SIZE)
         {
             ED_LOGD(TAG, "Received REPORT response data");
             memcpy(self->response_buffer, &frame_buffer[index], (uint8_t)tlv_len);
@@ -539,8 +541,12 @@ ed_err_t edq152_data_handle(edq152_t* self)
             self->received_response_len = tlv_len;
             self->ack_status = 1;
         }
+        else
+        {
+            ED_LOGE(TAG, "REPORT response data length invalid: tlv_len=%u, buffer_size=%u", tlv_len, (unsigned)ED_RADAR_UART_BUFFER_SIZE);
+        }
     }
-    else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_REPORT_DATA)
+    else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_REPORT_DATA )//待添加debug_mode;//能量值上报开关&& self->config.debug_mode == 1
     { // 主动状态上报
         ED_LOGD(TAG, "Received radar status report data");
         if (tlv_len > 0)
@@ -556,7 +562,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
                 self->data.channels[i].target_distance = (frame_buffer[index++] << 8);
                 self->data.channels[i].target_distance |= frame_buffer[index++];
                 self->data.channels[i].target_angle = (int8_t)frame_buffer[index++];
-                ED_LOGD(TAG, "  Channel%d: Present=%d, Status=%d, Motion=%d, Distance=%dmm, Angle=%d°",
+                ED_LOGD(TAG, "Channel%d: Present=%d, Status=%d, Motion=%d, Distance=%dmm, Angle=%d°",
                        self->data.channels[i].channel, self->data.channels[i].delay_presence, 
                        self->data.channels[i].target_state, self->data.channels[i].motion_direction, 
                        self->data.channels[i].target_distance, self->data.channels[i].target_angle);
@@ -708,11 +714,11 @@ ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t chann
     frame_buffer[12] = (uint8_t)channel_data.max_presence_angle;
     uint8_t *response;
     uint16_t resp_len;  
-    ED_LOGD(TAG, "Setting detect distance for channel %d", channel_data.channel);
+    ED_LOGI(TAG, "Setting detect distance for channel %d", channel_data.channel);
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_CHANNEL_RANGE, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     { 
-        ED_LOGD(TAG, "Set detect distance successfully for channel %d", channel_data.channel);
+        ED_LOGI(TAG, "Set detect distance successfully for channel %d", channel_data.channel);
         // 更新配置
         self->config.channel_ranges[channel_data.channel - 1].channel = channel_data.channel;
         self->config.channel_ranges[channel_data.channel - 1].max_motion_angle = channel_data.max_motion_angle;
@@ -723,7 +729,7 @@ ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t chann
         self->config.channel_ranges[channel_data.channel - 1].min_motion_dist = channel_data.min_motion_dist;
         self->config.channel_ranges[channel_data.channel - 1].max_presence_dist = channel_data.max_presence_dist;
         self->config.channel_ranges[channel_data.channel - 1].min_presence_dist = channel_data.min_presence_dist;
-        ED_LOGD(TAG, "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
+        ED_LOGI(TAG, "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
                     channel_data.channel, channel_data.max_motion_angle, channel_data.min_motion_angle,
                     channel_data.max_presence_angle, channel_data.min_presence_angle,
                     channel_data.max_motion_dist, channel_data.min_motion_dist,
@@ -830,7 +836,7 @@ ed_err_t edq152_get_product_info(edq152_t* self)
     uint8_t *response;
     uint16_t resp_len;
 
-    ED_LOGD(TAG, "getting product information");
+    ED_LOGI(TAG, "getting product information");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_GET, EDQ152_PRO_TYPE_PRODUCT_INFO, NULL, 0, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 3)
     {
@@ -1008,7 +1014,17 @@ ed_err_t edq152_factory_reset(edq152_t* self)
     ED_LOGE(TAG, "Failed to perform factory reset");
     return ED_FAIL;
 }
-
+/**
+ * @brief 设置雷达开关状态
+ * @param self 设备实例指针
+ * @param onoff 1=开，0=关
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff)
+{
+    // onoff: 1=开(正常工作模式)，0=关(关闭模式)
+    return edq152_set_work_mode(self, onoff ? 1 : 0);
+}
 /**
  * @brief 初始化EDQ152设备
  * @param dev 设备实例指针
@@ -1031,6 +1047,7 @@ edq152_t* edq152_init(void)
     self->received_response_len = 0;
     self->ack_status = 0; /**< 初始化ACK状态 */
     self->response_buffer = malloc(ED_RADAR_UART_BUFFER_SIZE);
+    
     if (self->response_buffer == NULL) {
         ED_LOGE(TAG, "Failed to allocate memory for EDQ152 response buffer");
         free(self);
