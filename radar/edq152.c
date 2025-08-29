@@ -28,12 +28,12 @@ static const edq152_t edq152_default_config = {
         .channel_ranges = {
             {
                 .channel = 1,             // 通道号
-                .min_motion_dist = 500,   // 最小运动检测距离，单位：mm
-                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
-                .min_presence_dist = 500, // 最小存在检测距离，单位：mm
-                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             }
@@ -412,7 +412,7 @@ static ed_err_t edq152_send_command_and_wait_several_time(edq152_t* self, uint8_
         }
         retry++;
         if (retry < times) {
-            vTaskDelay(pdMS_TO_TICKS(233));
+            vTaskDelay(pdMS_TO_TICKS(666));
         }
     }
     return ret;
@@ -532,10 +532,10 @@ ed_err_t edq152_data_handle(edq152_t* self)
     // 处理响应
     if (op == EDQ152_PRO_OP_REPORT && msg_id == self->expected_msg_id)//
     { // REPORT响应    
-        ED_LOGD(TAG, "REPORT");
+        ED_LOGI(TAG, "Received REPORT response data");
         if (tlv_len > 0 && tlv_len <= ED_RADAR_UART_BUFFER_SIZE)
         {
-            ED_LOGD(TAG, "Received REPORT response data");
+            ED_LOGI(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
             memcpy(self->response_buffer, &frame_buffer[index], (uint8_t)tlv_len);
             self->received_response = self->response_buffer;
             self->received_response_len = tlv_len;
@@ -714,7 +714,7 @@ ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t chann
     frame_buffer[12] = (uint8_t)channel_data.max_presence_angle;
     uint8_t *response;
     uint16_t resp_len;  
-    ED_LOGI(TAG, "Setting detect distance for channel %d", channel_data.channel);
+    ED_LOGD(TAG, "Setting detect distance for channel %d", channel_data.channel);
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_CHANNEL_RANGE, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     { 
@@ -729,7 +729,7 @@ ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t chann
         self->config.channel_ranges[channel_data.channel - 1].min_motion_dist = channel_data.min_motion_dist;
         self->config.channel_ranges[channel_data.channel - 1].max_presence_dist = channel_data.max_presence_dist;
         self->config.channel_ranges[channel_data.channel - 1].min_presence_dist = channel_data.min_presence_dist;
-        ED_LOGI(TAG, "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
+        ED_LOGD(TAG, "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
                     channel_data.channel, channel_data.max_motion_angle, channel_data.min_motion_angle,
                     channel_data.max_presence_angle, channel_data.min_presence_angle,
                     channel_data.max_motion_dist, channel_data.min_motion_dist,
@@ -754,8 +754,12 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
         ED_LOGE(TAG, "Invalid door number: %d", door);
         return ED_FAIL;
     }
-    // 构建命令帧
-    uint8_t frame_buffer[13] = {0};
+    // 构建命令帧，长度=1(door)+channel_num
+    uint8_t *frame_buffer = (uint8_t*)calloc(1 + channel_num, sizeof(uint8_t));
+    if (!frame_buffer) {
+        ED_LOGE(TAG, "Failed to allocate frame_buffer");
+        return ED_FAIL;
+    }
     frame_buffer[0] = door; // 通道号
     for(int i = 0; i < channel_num; i++)
     {
@@ -769,7 +773,7 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
     uint8_t *response;
     uint16_t resp_len;
     ED_LOGD(TAG, "Setting motion sensitivity ");
-    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_MOTION_THRESHOLD, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_MOTION_THRESHOLD, frame_buffer, 1 + channel_num, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
         ED_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
@@ -779,9 +783,11 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
             self->config.motion_threshold[door+i] = sensitivity[i];
             ED_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
         }
+        free(frame_buffer);
         return ED_OK;
     }
     ED_LOGE(TAG, "Failed to set motion sensitivity"); 
+    free(frame_buffer);
     return ED_FAIL;
 }
 
@@ -798,8 +804,12 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
         ED_LOGE(TAG, "Invalid door number: %d", door);
         return ED_FAIL;
     }
-    // 构建命令帧
-    uint8_t frame_buffer[13] = {0};
+    // 构建命令帧，长度=1(door)+channel_num
+    uint8_t *frame_buffer = (uint8_t*)calloc(1 + channel_num, sizeof(uint8_t));
+    if (!frame_buffer) {
+        ED_LOGE(TAG, "Failed to allocate frame_buffer");
+        return ED_FAIL;
+    }
     frame_buffer[0] = door; // 通道号
     for(int i = 0; i < channel_num; i++)
     {
@@ -813,19 +823,21 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
     uint8_t *response;
     uint16_t resp_len;
     ED_LOGD(TAG, "Setting motion sensitivity ");
-    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_MOTION_THRESHOLD, frame_buffer, sizeof(frame_buffer), &response, &resp_len, 1000, 3);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_PRESENCE_THRESHOLD, frame_buffer, 1 + channel_num, &response, &resp_len, 1000, 3);
     if (ret == ED_OK && resp_len >= 1)
     {
-        ED_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
+        ED_LOGD(TAG, "Set presence sensitivity successfully for door %d", door);
         // 更新配置
         for(int i = 0; i < channel_num; i++)
         {
             self->config.presence_threshold[door+i] = sensitivity[i];
             ED_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
         }
+        free(frame_buffer);
         return ED_OK;
     }
-    ED_LOGE(TAG, "Failed to set motion sensitivity"); 
+    ED_LOGE(TAG, "Failed to set presence sensitivity"); 
+    free(frame_buffer);
     return ED_FAIL;
 }
 /**
