@@ -22,6 +22,8 @@ extern "C" {
 #include "esp_log.h"
 #include "ed_common.h"
 
+#define EDQ152_PRO_RETRY_TIMES            5
+#define EDQ152_PRO_TIMEOUT_MS             233
 /* 协议常量定义 */
 #define EDQ152_PRO_FRAME_HEADER_1         0x45
 #define EDQ152_PRO_FRAME_HEADER_2         0x44
