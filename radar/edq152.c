@@ -411,9 +411,6 @@ static ed_err_t edq152_send_command_and_wait_several_time(edq152_t* self, uint8_
             return ED_OK;
         }
         retry++;
-        if (retry < times) {
-            vTaskDelay(pdMS_TO_TICKS(666));
-        }
     }
     return ret;
 }
