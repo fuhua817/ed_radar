@@ -27,24 +27,24 @@ extern "C" {
 #include "ed_common.h"
 
 
-#define ED_RADAR_USE_SOFT_SERIAL             0
+#define ED_RADAR_USE_SOFT_SERIAL              CONFIG_RADAR_USE_SOFT_SERIAL
 
 /* 雷达模组型号定义 */
+#ifndef ED_RADAR_DEVICE
 #define ED_RADAR_DEVICE_UNKNOW                0
 #define ED_RADAR_DEVICE_EDQ152                1
-#ifndef ED_RADAR_DEVICE
-#define ED_RADAR_DEVICE                       ED_RADAR_DEVICE_EDQ152
+#define ED_RADAR_DEVICE                       CONFIG_RADAR_DEVICE
 #endif
 
 /* 串口引脚定义 */
-#define ED_RADAR_PIN_TX               GPIO_NUM_3
-#define ED_RADAR_PIN_RX               GPIO_NUM_6
-#define ED_RADAR_PIN_EN               GPIO_NUM_4
+#define ED_RADAR_PIN_TX                       CONFIG_RADAR_PIN_TX
+#define ED_RADAR_PIN_RX                       CONFIG_RADAR_PIN_RX
+#define ED_RADAR_PIN_EN                       CONFIG_RADAR_PIN_EN
 
 /* 使用软串口或硬串口时的定义 */
 #if (ED_RADAR_USE_SOFT_SERIAL == 0)
 #include "driver/uart.h"
-#define ED_RADAR_UART_NUM              UART_NUM_1
+#define ED_RADAR_UART_NUM                     CONFIG_RADAR_UART_NUM
 
 #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
 #include "ed_software_serial.h"
@@ -53,8 +53,8 @@ extern "C" {
 
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
 #include "radar/edq152.h"
-#define ED_RADAR_UART_BAUDRATE          256000
-#define ED_RADAR_UART_BUFFER_SIZE       256
+#define ED_RADAR_UART_BAUDRATE                 CONFIG_RADAR_UART_BAUDRATE
+#define ED_RADAR_UART_BUFFER_SIZE              CONFIG_RADAR_UART_BUFFER_SIZE
 
 
 #elif (ED_RADAR_DEVICE == ED_RADAR_UNKNOW)
