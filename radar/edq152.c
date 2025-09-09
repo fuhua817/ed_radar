@@ -629,8 +629,8 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     uint8_t frame_buffer[2] = {0};
     uint8_t *response;
     uint16_t resp_len;
-    if (delay_seconds < 2) {
-        delay_seconds = 2; // 最小延时为2秒
+    if (delay_seconds < 5) {
+        delay_seconds = 5; // 最小延时为5秒
     }
     ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
@@ -638,10 +638,6 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_DETECT_DELAY, frame_buffer, 2, &response, &resp_len, EDQ152_PRO_TIMEOUT_MS, EDQ152_PRO_RETRY_TIMES);
     if (ret == ED_OK && resp_len >= 1)
     {
-        // self->config.detect_delay = delay_seconds;
-        // ED_LOGD(TAG, "Set detect delay time successfully: %d", self->config.detect_delay);
-        // return ED_OK;
-        
         uint16_t new_delay = (response[0] << 8) | response[1];
         self->config.detect_delay = new_delay;
         ED_LOGD(TAG, "Set detection delay successfully: %d seconds", new_delay);
