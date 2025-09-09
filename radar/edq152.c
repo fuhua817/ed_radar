@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include "radar/edq152.h"
 
-const uint8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,15,15,15,15,15,15,15,15,15,15,10,10,10,10,10,10};//运动能量阈值
-const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {100,100,40,30,20,20,20,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10};//存在能量阈值
+const int8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,15,15,15,15,15,15,15,15,15,15,10,10,10,10,10,10};//运动能量阈值
+const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {100,100,40,30,20,20,20,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10};//存在能量阈值
 
 static const char *TAG           = "edq152";
 
@@ -36,7 +36,40 @@ static const edq152_t edq152_default_config = {
                 .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
-            }
+            },
+            {
+                .channel = 2,             // 通道号
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
+            },
+            {
+                .channel = 3,             // 通道号
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
+            },
+            {
+                .channel = 4,             // 通道号
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
+            },
         },
         .report_freq = 1,          // 状态上报频率，单位：100ms
         .work_mode = EDQ152_PRO_MODE_NORMAL, // 工作模式，正常

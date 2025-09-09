@@ -157,6 +157,7 @@ typedef struct {
 
 /* 默认配置参数 */
 typedef struct {
+    float     install_height;       /**< 安装高度 */
     uint8_t   is_connected;           /**< 是否已连接（1=已连接，0=未连接） */
     uint8_t   protocol_version;       /**< 协议版本号 */
     uint16_t  vendor_id;              /**< 厂商ID */
@@ -192,8 +193,8 @@ typedef struct {
     uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
 } edq152_t;
 
-extern const uint8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
-extern const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
+extern const int8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
+extern const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
 
 edq152_t* edq152_init(void); /**< 初始化EDQ152设备 */
 ed_err_t edq152_data_handle(edq152_t* self); /**< 数据处理函数 */
