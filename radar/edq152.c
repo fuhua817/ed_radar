@@ -1013,6 +1013,9 @@ ed_err_t edq152_factory_reset(edq152_t* self)
         ED_LOGE(TAG, "Factory reset completed failed");
         return ED_FAIL;
     }
+    memset(&self->config, 0, sizeof(edq152_config_t)); // 清空当前配置
+    memcpy(&self->config, &edq152_default_config, sizeof(edq152_config_t)); // 恢复默认配置
+    ED_LOGI(TAG, "Factory reset completed successfully");
     return ED_OK;
 }
 /**

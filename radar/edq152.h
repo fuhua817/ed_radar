@@ -152,7 +152,7 @@ typedef struct {
     uint8_t data_changed; /**< 通道数据是否改变 */
     uint8_t channel_count;      /**< 通道个数 */
     edq152_channel_data_t channels[40]; /**< 最多4个通道数据 */
-} edq152_data_t;
+} __attribute__((packed)) edq152_data_t;
 
 
 /* 默认配置参数 */
@@ -178,7 +178,7 @@ typedef struct {
     uint8_t   force_no_person_30min;  /**< 30分钟无人强制进入无人功能开关 */
     uint8_t   debug_mode;             /**< 调试模式/能量值上报开关 */               
     uint8_t   factory_reset;          /**< 恢复出厂设置标志 */
-} edq152_config_t;
+} __attribute__((packed)) edq152_config_t;
                                                                 
 
 /* edq152雷达实例 */
@@ -191,7 +191,7 @@ typedef struct {
     uint16_t           received_response_len; /**< 已接收响应数据的长度 */
     uint16_t           expected_msg_id;       /**< 等待响应的消息ID，用于匹配ACK/REPORT */
     uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
-} edq152_t;
+} __attribute__((packed)) edq152_t;
 
 extern const int8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
 extern const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
