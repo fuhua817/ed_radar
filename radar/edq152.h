@@ -24,6 +24,7 @@ extern "C" {
 
 #define EDQ152_PRO_RETRY_TIMES            5
 #define EDQ152_PRO_TIMEOUT_MS             233
+
 /* 协议常量定义 */
 #define EDQ152_PRO_FRAME_HEADER_1         0x45
 #define EDQ152_PRO_FRAME_HEADER_2         0x44
@@ -152,8 +153,9 @@ typedef struct {
     uint8_t data_changed; /**< 通道数据是否改变 */
     uint8_t channel_count;      /**< 通道个数 */
     edq152_channel_data_t channels[40]; /**< 最多4个通道数据 */
-} __attribute__((packed)) edq152_data_t;
-
+    uint8_t data_energy_flag; /**< 能量值数据是否改变 */
+    uint8_t data_energy[80]; /**< 能量值数据 */
+} edq152_data_t;
 
 /* 默认配置参数 */
 typedef struct {
@@ -206,8 +208,6 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
 ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff); /**< 设置能量通知开关函数 */
 ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff); /**< 设置雷达开关状态函数 */
 ed_err_t edq152_factory_reset(edq152_t* self); /**< 恢复出厂设置函数 */
-
-ed_err_t edq152_get_product_info(edq152_t* self);//临时测试串口用
 
 #ifdef __cplusplus
 }
