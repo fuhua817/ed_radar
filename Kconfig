@@ -7,7 +7,7 @@ config RADAR_SOFT_SERIAL_ENABLE
         使用软串口和雷达进行通信，这将影响到雷达的通信误码率，建议不使用或只使用9600波特率
 
 choice  CHOICE_RADAR_UART_NUM 
-    int "选择雷达串口号"
+    prompt "选择雷达串口号"
     depends on !RADAR_SOFT_SERIAL_ENABLE
     default UART_NUM_1
     config UART_NUM_0
