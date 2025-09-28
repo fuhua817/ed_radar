@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include "radar/edq152.h"
 
-const uint8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,15,15,15,15,15,15,15,15,15,15,10,10,10,10,10,10};//运动能量阈值
-const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {100,100,40,30,20,20,20,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10};//存在能量阈值 
+const int8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,15,15,15,15,15,15,15,15,15,15,10,10,10,10,10,10};//运动能量阈值
+const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {100,100,40,30,20,20,20,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10};//存在能量阈值
 
 static const char *TAG           = "edq152";
  
@@ -36,7 +36,40 @@ static const edq152_t edq152_default_config = {
                 .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
-            }
+            },
+            {
+                .channel = 2,             // 通道号
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
+            },
+            {
+                .channel = 3,             // 通道号
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
+            },
+            {
+                .channel = 4,             // 通道号
+                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .min_motion_angle = -90,  // 最小运动检测角度，单位：度
+                .max_motion_angle = 90,   // 最大运动检测角度，单位：度
+                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .min_presence_angle = -90,// 最小存在检测角度，单位：度
+                .max_presence_angle = 90  // 最大存在检测角度，单位：度
+            },
         },
         .report_freq = 1,          // 状态上报频率，单位：100ms
         .work_mode = EDQ152_PRO_MODE_NORMAL, // 工作模式，正常
@@ -708,8 +741,8 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     uint8_t frame_buffer[2] = {0};
     uint8_t *response;
     uint16_t resp_len;
-    if (delay_seconds < 2) {
-        delay_seconds = 2; // 最小延时为2秒
+    if (delay_seconds < 5) {
+        delay_seconds = 5; // 最小延时为5秒
     }
     ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
@@ -717,10 +750,6 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_DETECT_DELAY, frame_buffer, 2, &response, &resp_len, EDQ152_PRO_TIMEOUT_MS, EDQ152_PRO_RETRY_TIMES);
     if (ret == ED_OK && resp_len >= 1)
     {
-        // self->config.detect_delay = delay_seconds;
-        // ED_LOGD(TAG, "Set detect delay time successfully: %d", self->config.detect_delay);
-        // return ED_OK;
-        
         uint16_t new_delay = (response[0] << 8) | response[1];
         self->config.detect_delay = new_delay;
         ED_LOGD(TAG, "Set detection delay successfully: %d seconds", new_delay);
@@ -904,7 +933,7 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
     }
     uint8_t *response;
     uint16_t resp_len;
-    ED_LOGI(TAG, "Setting presence sensitivity ");
+    ED_LOGD(TAG, "Setting motion sensitivity ");
     ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_PRESENCE_THRESHOLD, frame_buffer, 1 + channel_num, &response, &resp_len, EDQ152_PRO_TIMEOUT_MS, EDQ152_PRO_RETRY_TIMES);
     if (ret == ED_OK && resp_len >= 1)
     {

@@ -159,6 +159,7 @@ typedef struct {
 
 /* 默认配置参数 */
 typedef struct {
+    float     install_height;       /**< 安装高度 */
     uint8_t   is_connected;           /**< 是否已连接（1=已连接，0=未连接） */
     uint8_t   protocol_version;       /**< 协议版本号 */
     uint16_t  vendor_id;              /**< 厂商ID */
@@ -179,7 +180,7 @@ typedef struct {
     uint8_t   force_no_person_30min;  /**< 30分钟无人强制进入无人功能开关 */
     uint8_t   debug_mode;             /**< 调试模式/能量值上报开关 */               
     uint8_t   factory_reset;          /**< 恢复出厂设置标志 */
-} edq152_config_t;
+} __attribute__((packed)) edq152_config_t;
                                                                 
 
 /* edq152雷达实例 */
@@ -192,10 +193,10 @@ typedef struct {
     uint16_t           received_response_len; /**< 已接收响应数据的长度 */
     uint16_t           expected_msg_id;       /**< 等待响应的消息ID，用于匹配ACK/REPORT */
     uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
-} edq152_t;
+} __attribute__((packed)) edq152_t;
 
-extern const uint8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
-extern const uint8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
+extern const int8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
+extern const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
 
 edq152_t* edq152_init(void); /**< 初始化EDQ152设备 */
 ed_err_t edq152_data_handle(edq152_t* self); /**< 数据处理函数 */

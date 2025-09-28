@@ -1,0 +1,83 @@
+menu "ED_RADAR配置"
+
+config RADAR_SOFT_SERIAL_ENABLE
+    bool "使用软串口与雷达通信"
+    default n
+    help
+        使用软串口和雷达进行通信，这将影响到雷达的通信误码率，建议不使用或只使用9600波特率
+
+choice  CHOICE_RADAR_UART_NUM 
+    int "选择雷达串口号"
+    depends on !RADAR_SOFT_SERIAL_ENABLE
+    default UART_NUM_1
+    config UART_NUM_0
+        bool "UART0"
+    config UART_NUM_1
+        bool "UART1"
+endchoice
+
+config RADAR_UART_NUM
+    int
+    default 0 if UART_NUM_0
+    default 1 if UART_NUM_1
+
+config RADAR_USE_SOFT_SERIAL
+    int
+    default 0 if !RADAR_SOFT_SERIAL_ENABLE
+    default 1 if RADAR_SOFT_SERIAL_ENABLE
+
+config RADAR_PIN_TX
+    int "雷达串口TX引脚"
+    default 4
+    range 0 39
+    help
+        GPIO pin for radar TX.
+
+config RADAR_PIN_RX
+    int "雷达串口RX引脚"
+    default 6
+    range 0 39
+    help
+        GPIO pin for radar RX.
+
+config RADAR_PIN_EN
+    int "雷达使能引脚"
+    default 3
+    range 0 39
+    help
+        GPIO pin for radar EN.
+
+
+choice CHOICE_ED_RADAR_TYPE
+    prompt "选择ED_RADAR型号"
+    default ED_RADAR_DEVICE_EDQ152
+    help
+        选择要使用的设备类型
+
+    config ED_RADAR_DEVICE_UNKNOW
+        bool "UNKNOW"
+    config ED_RADAR_DEVICE_EDQ152
+        bool "EDQ152"
+        
+endchoice
+
+
+config RADAR_DEVICE
+    int
+    default 0 if ED_RADAR_DEVICE_UNKNOW
+    default 1 if ED_RADAR_DEVICE_EDQ152
+
+config RADAR_UART_BAUDRATE
+    int "雷达串口波特率"
+    default 256000
+    help
+        设置雷达串口的波特率
+
+config RADAR_UART_BUFFER_SIZE
+    int "雷达串口缓冲区大小"
+    default 1024
+    help
+        设置雷达串口的缓冲区大小
+
+
+endmenu
