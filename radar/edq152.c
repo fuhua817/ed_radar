@@ -7,8 +7,8 @@
 #include <stdlib.h>
 #include "radar/edq152.h"
 
-const int8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,20,15,15,15,15,15,15,15,15,15,15,10,10,10,10,10,10};//运动能量阈值
-const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {100,100,40,30,20,20,20,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10,10};//存在能量阈值
+const int8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,15,10,10,10,10,10,8,8,8,8,8,8,8,8,8,8,5,5,5,5,5,5};//运动能量阈值
+const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {50,50,20,15,10,10,10,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5};//存在能量阈值
 
 static const char *TAG           = "edq152";
  
@@ -22,7 +22,7 @@ static const edq152_t edq152_default_config = {
         .device_id = "EDQ152_VB", // 设备ID字符串
         .firmware_version = "V2.0.0", // 固件版本
         .baudrate = EDQ152_PRO_BAUD_256000, // 默认波特率256000
-        .detect_delay = 2,        // 检测延时，单位：秒
+        .detect_delay = 60,        // 检测延时，单位：秒
         .lock_time = 2,            // 锁定时间，单位：秒
         .channel_count = 1,        // 通道数量
         .channel_ranges = {
@@ -40,33 +40,33 @@ static const edq152_t edq152_default_config = {
             {
                 .channel = 2,             // 通道号
                 .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
-                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
                 .min_presence_dist = 600, // 最小存在检测距离，单位：mm
-                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             },
             {
                 .channel = 3,             // 通道号
                 .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
-                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
                 .min_presence_dist = 600, // 最小存在检测距离，单位：mm
-                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             },
             {
                 .channel = 4,             // 通道号
                 .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
-                .max_motion_dist = 6000,  // 最大运动检测距离，单位：mm
+                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
                 .min_presence_dist = 600, // 最小存在检测距离，单位：mm
-                .max_presence_dist = 6000,// 最大存在检测距离，单位：mm
+                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             },
@@ -601,7 +601,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
     ED_LOGI(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
 
     // 处理响应
-    if (op == EDQ152_PRO_OP_REPORT && msg_id == self->expected_msg_id)//
+    if (op == EDQ152_PRO_OP_REPORT && (msg_id <= (self->expected_msg_id + 1)) && (msg_id >= (self->expected_msg_id - 1))) //msgid 容错处理
     { // REPORT响应    
         ED_LOGI(TAG, "Received REPORT response data");
         if (tlv_len > 0 && tlv_len <= ED_RADAR_UART_BUFFER_SIZE)
@@ -742,7 +742,7 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     uint8_t *response;
     uint16_t resp_len;
     if (delay_seconds < 1) {
-        delay_seconds = 1; // 最小延时为1秒
+        delay_seconds = 1; // 最小延时为5秒
     }
     ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
