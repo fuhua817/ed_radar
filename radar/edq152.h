@@ -195,8 +195,7 @@ typedef struct {
     uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
 } __attribute__((packed)) edq152_t;
 
-extern const int8_t EDQ152_MOTION_POWER_THRESHOLD[]; /**< 运动能量阈值 */
-extern const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[]; /**< 存在能量阈值 */
+extern const edq152_t edq152_default_config; /**< EDQ152默认配置参数结构体声明 */
 
 edq152_t* edq152_init(void); /**< 初始化EDQ152设备 */
 ed_err_t edq152_data_handle(edq152_t* self); /**< 数据处理函数 */

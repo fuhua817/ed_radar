@@ -7,13 +7,11 @@
 #include <stdlib.h>
 #include "radar/edq152.h"
 
-const int8_t EDQ152_MOTION_POWER_THRESHOLD[] =   {30,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,15,10,10,10,10,10,8,8,8,8,8,8,8,8,8,8,5,5,5,5,5,5};//运动能量阈值
-const int8_t EDQ152_PRESENCE_POWER_THRESHOLD[] = {50,50,20,15,10,10,10,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5};//存在能量阈值
 
 static const char *TAG           = "edq152";
  
 // EDQ152默认配置结构体
-static const edq152_t edq152_default_config = {
+const edq152_t edq152_default_config = {
     .msg_id_counter = 0,    /**< 消息ID计数器 */
     /* 默认配置参数 */
     .config = {
@@ -79,6 +77,8 @@ static const edq152_t edq152_default_config = {
         .force_no_person_30min = 0,// 30分钟无人强制标志
         .debug_mode = 0,           // 调试模式/能量上报开关
         .factory_reset = 0,        // 恢复出厂设置标志
+        .motion_threshold = {30,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,15,10,10,10,10,10,8,8,8,8,8,8,8,8,8,8,5,5,5,5,5,5},//运动能量阈值
+        .presence_threshold = {50,50,20,15,10,10,10,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5},//存在能量阈值
     },
     .data = {
         .data_changed = 0,         // 数据是否已更新
@@ -742,7 +742,7 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     uint8_t *response;
     uint16_t resp_len;
     if (delay_seconds < 1) {
-        delay_seconds = 1; // 最小延时为5秒
+        delay_seconds = 1; // 最小延时为1秒
     }
     ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
