@@ -23,6 +23,7 @@ const edq152_t edq152_default_config = {
         .detect_delay = 60,        // 检测延时，单位：秒
         .lock_time = 2,            // 锁定时间，单位：秒
         .channel_count = 1,        // 通道数量
+        .install_height = 3.0,    // 安装高度，单位：dm
         .channel_ranges = {
             {
                 .channel = 1,             // 通道号
