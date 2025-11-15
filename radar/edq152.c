@@ -886,7 +886,7 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
         // 更新配置
         for(int i = 0; i < channel_num; i++)
         {
-            self->config.motion_threshold[door+i] = sensitivity[i];
+            self->config.motion_threshold[(door-1)+i] = sensitivity[i];
             ED_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
         }
         free(frame_buffer);
@@ -942,7 +942,7 @@ ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* 
         // 更新配置
         for(int i = 0; i < channel_num; i++)
         {
-            self->config.presence_threshold[door+i] = sensitivity[i];
+            self->config.presence_threshold[(door-1)+i] = sensitivity[i];
             ED_LOGD(TAG, "Door %d: Sensitivity=%d", door+i, sensitivity[i]);
         }
         free(frame_buffer);
