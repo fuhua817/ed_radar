@@ -200,6 +200,7 @@ extern const edq152_t edq152_default_config; /**< EDQ152默认配置参数结构
 edq152_t* edq152_init(void); /**< 初始化EDQ152设备 */
 ed_err_t edq152_data_handle(edq152_t* self); /**< 数据处理函数 */
 uint8_t  edq152_get_delay_presence(edq152_t* self); /**< 获取延时有无人状态函数 */
+ed_err_t edq152_get_module_info(edq152_t* self); /**< 获取模组信息函数 */
 ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds); /**< 设置检测延时函数 */
 ed_err_t edq152_set_detect_distance(edq152_t* self, edq152_channel_range_t channel_data); /**< 设置检测距离函数 */
 ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置触发灵敏度函数 */
