@@ -5,6 +5,8 @@
 
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
 #include <stdlib.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "radar/edq152.h"
 
 
@@ -456,13 +458,35 @@ static ed_err_t edq152_send_command_and_wait_several_time(edq152_t* self, uint8_
 {
     int retry = 0;
     ed_err_t ret = ED_FAIL;
+    
+    // 尝试获取互斥锁，每次等待1ms，最长等待5000ms
+    if (self->tx_mutex != NULL) {
+        uint32_t wait_count = 0;
+        while (xSemaphoreTake((SemaphoreHandle_t)self->tx_mutex, pdMS_TO_TICKS(1)) != pdTRUE) {
+            wait_count++;
+            if (wait_count >= 5000) {
+                ED_LOGW(TAG, "Failed to acquire tx_mutex after 5000ms");
+                return ED_FAIL;
+            }
+        }
+        ED_LOGD(TAG, "Acquired tx_mutex after %ldms", wait_count);
+    }
+    
     while (retry < times) {
         ret = edq152_send_command_and_wait(self, op, cmd, data, data_len, response, resp_len, timeout_ms);
         if (ret == ED_OK) {
-            return ED_OK;
+            break;
         }
         retry++;
     }
+    
+    // 发送完成后等待233ms再释放锁
+    if (self->tx_mutex != NULL) {
+        vTaskDelay(pdMS_TO_TICKS(233));
+        xSemaphoreGive((SemaphoreHandle_t)self->tx_mutex);
+        ED_LOGD(TAG, "Released tx_mutex after 233ms delay");
+    }
+    
     return ret;
 }
 
@@ -1150,6 +1174,15 @@ edq152_t* edq152_init(void)
         free(self);
         return NULL;
     }
+    
+    // 创建发送互斥锁
+    self->tx_mutex = (void*)xSemaphoreCreateMutex();
+    if (self->tx_mutex == NULL) {
+        ED_LOGW(TAG, "Failed to create tx_mutex, continuing without mutex");
+    } else {
+        ED_LOGI(TAG, "Created tx_mutex for EDQ152 device");
+    }
+    
     return self;
 }
 #endif

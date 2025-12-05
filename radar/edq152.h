@@ -193,6 +193,7 @@ typedef struct {
     uint16_t           received_response_len; /**< 已接收响应数据的长度 */
     uint16_t           expected_msg_id;       /**< 等待响应的消息ID，用于匹配ACK/REPORT */
     uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
+    void              *tx_mutex;              /**< 发送互斥锁句柄 */
 } __attribute__((packed)) edq152_t;
 
 extern const edq152_t edq152_default_config; /**< EDQ152默认配置参数结构体声明 */
