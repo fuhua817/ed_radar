@@ -420,6 +420,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
     ED_LOGI(TAG, "Sent command: op=0x%02X, cmd=0x%02X, len=%d, waiting for response...", op, cmd, frame_len);
     
     // 等待响应
+    counter = 0;
     while(self->ack_status == 0)
     {
         vTaskDelay(pdMS_TO_TICKS(1)); /**< 等待1ms */
@@ -524,14 +525,10 @@ ed_err_t edq152_data_handle(edq152_t* self)
             else
             {
                 ED_LOGD(TAG, "Other header found: %02X %02X", frame_buffer[0], frame_buffer[1]);
-                vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
-                continue;
+                return ED_FAIL;
             }
         }
-        else{
-            ED_LOGD(TAG, "Wait receiving data...");
-        }
-        vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+        return ED_FAIL;
     }
     index += 2; // 跳过帧头
     // 读取数据长度
@@ -541,6 +538,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
         // 如果接收的数据长度小于预期，继续接收
         uint8_t temp_data[2] = {0};
         uint16_t temp_len = ed_radar_receive_data(temp_data, 2 - rev_len);
+        counter = 0;
         if(temp_len <= 0)
         {
             counter++;
@@ -587,6 +585,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
         // 如果接收的数据长度小于预期，继续接收
         uint8_t temp_data[EDQ152_PRO_MAX_FRAME_LEN] = {0};
         uint16_t temp_len = ed_radar_receive_data(temp_data, (total_len - index) - rev_len);
+        counter = 0;
         if(temp_len <= 0)
         {
             counter++;
