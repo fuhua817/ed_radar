@@ -395,7 +395,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
         return ED_FAIL;
     }
     // 获取消息ID
-    self->expected_msg_id = (frame_buffer[4] << 8) | frame_buffer[5];
+    self->expected_msg_id = self->msg_id_counter - 1;
     // 清除之前的响应
     self->received_response = NULL;
     self->received_response_len = 0;
