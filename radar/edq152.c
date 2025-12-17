@@ -766,7 +766,7 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     uint8_t *response;
     uint16_t resp_len;
     if (delay_seconds < 2) {
-        delay_seconds = 2; // 最小延时为1秒
+        delay_seconds = 2; // 最小延时为2秒
     }
     ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
