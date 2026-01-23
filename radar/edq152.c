@@ -385,47 +385,43 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
     edq152_update_msg_id(self);
     if (ret != ED_OK)
     {
-        ED_LOGW(TAG, "build command frame failed: %d", ret);
+        ED_LOGE(TAG, "build command frame failed: %d", ret);
         return ret;
     }
-    if (frame_len > 50) {//判断构建的帧长度是否过大
-        ED_LOGE(TAG, "frame_len too large (max 50): %u (op=0x%02X, cmd=0x%02X, data_len=%u)", frame_len, op, cmd, data_len);
-        return ED_FAIL;
-    }
     // 获取消息ID
-    self->expected_msg_id = (frame_buffer[4] << 8) | frame_buffer[5];
+    // self->expected_msg_id = (frame_buffer[4] << 8) | frame_buffer[5];
+    self->expected_msg_id = self->msg_id_counter - 1;
     // 清除之前的响应
     self->received_response = NULL;
     self->received_response_len = 0;
-
-    // 发送前输出全部数据内容
-    {
-        char hexstr[256] = {0};
-        int offset = 0;
-        for (int i = 0; i < frame_len && offset < (int)sizeof(hexstr) - 4; i++) {
-            offset += snprintf(hexstr + offset, sizeof(hexstr) - offset, "%02X ", frame_buffer[i]);
-        }
-        ED_LOGI(TAG, "Send frame data: %s", hexstr);
-    }
     // 发送命令
+    // HEX调试输出：发送数据
     ret = ed_radar_send_data(frame_buffer, frame_len);
+    {
+        char hexstr[frame_len * 3 + 1];
+        for (int i = 0; i < frame_len; ++i) {
+            sprintf(&hexstr[i * 3], "%02X ", frame_buffer[i]);
+        }
+        hexstr[frame_len * 3] = '\0';
+        ED_LOGI(TAG, "[RADAR TX] %s", hexstr);
+    }
     if (ret != ED_OK)
     {
-        ED_LOGW(TAG, "Send command frame failed: %d", ret);
         return ret;
     }
     self->ack_status = 0; /**< 重置ACK状态 */
-    ED_LOGI(TAG, "Sent command: op=0x%02X, cmd=0x%02X, len=%d, waiting for response...", op, cmd, frame_len);
-    
-    // 等待响应
-    while(self->ack_status == 0)
+    // 等待响应（基于时间戳，避免调度延迟导致误差）
+    TickType_t start_ticks = xTaskGetTickCount();
+    TickType_t timeout_ticks = pdMS_TO_TICKS(233);
+    while (self->ack_status == 0)
     {
-        vTaskDelay(pdMS_TO_TICKS(1)); /**< 等待1ms */
-        counter++;
-        if (counter > timeout_ms) /**< 如果等待超过timeout_ms */
+        vTaskDelay(pdMS_TO_TICKS(10)); /**< 轻微让出CPU，避免忙等 */
+        TickType_t elapsed_ticks = xTaskGetTickCount() - start_ticks;
+        if (elapsed_ticks >= timeout_ticks)
         {
-            ED_LOGW(TAG, "ACK not received after %dms", timeout_ms);
-            return ED_FAIL; /**< 跳出等待ACK的循环 */
+            uint32_t elapsed_ms = (uint32_t)(elapsed_ticks * portTICK_PERIOD_MS);
+            ED_LOGW(TAG, "ACK not received after %ums", elapsed_ms);
+            return ED_FAIL; /**< 超时返回 */
         }
     }
     if (self->received_response != NULL)
@@ -485,7 +481,6 @@ ed_err_t edq152_data_handle(edq152_t* self)
     uint16_t tlv_len = 0;
     uint8_t frame_buffer[EDQ152_PRO_MAX_FRAME_LEN] = {0};
     // 检查帧头
-    ED_LOGD(TAG, "Start receiving data...");
     while(1)
     {
         rev_len = ed_radar_receive_data(&frame_buffer[0], 1);
@@ -494,191 +489,153 @@ ed_err_t edq152_data_handle(edq152_t* self)
             rev_len = ed_radar_receive_data(&frame_buffer[1], 1);
             if(frame_buffer[1] == EDQ152_PRO_FRAME_HEADER_2)
             {
-                ED_LOGD(TAG, "Frame header found: %02X %02X", frame_buffer[0], frame_buffer[1]);
+                ESP_LOGD(TAG, "Frame header found: %02X %02X", frame_buffer[0], frame_buffer[1]);
                 break;
             }
             else
             {
-                ED_LOGD(TAG, "Other header found: %02X %02X", frame_buffer[0], frame_buffer[1]);
-                vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+                vTaskDelay(pdMS_TO_TICKS(5));
                 continue;
             }
         }
-        else{
-            ED_LOGD(TAG, "Wait receiving data...");
-        }
-        vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
     index += 2; // 跳过帧头
     // 读取数据长度
     rev_len = ed_radar_receive_data(&frame_buffer[index], 2);
     while(rev_len < 2)
     {
-        // 如果接收的数据长度小于预期，继续接收
         uint8_t temp_data[2] = {0};
         uint16_t temp_len = ed_radar_receive_data(temp_data, 2 - rev_len);
         if(temp_len <= 0)
         {
             counter++;
-            if(counter > 10) // 如果连续5次没有接收到数据，则认为接收失败
+            if(counter > 10)
             {
-                ED_LOGW(TAG, "Failed to read frame_buffer length after multiple attempts");
+                ED_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
                 return ED_FAIL;
             }
-            vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+            vTaskDelay(pdMS_TO_TICKS(5));
             continue;
         }
         memcpy((uint8_t*)&frame_buffer[index] + rev_len, temp_data, temp_len);
         rev_len += temp_len;
-        vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+        vTaskDelay(pdMS_TO_TICKS(5));
     }
     total_len = (frame_buffer[index] << 8) | (frame_buffer[index+1]); // 获取帧长度
     index += 2; // 跳过长度字段
-    ED_LOGD(TAG, "Received frame length: %d", total_len);
-    if(total_len < EDQ152_PRO_MIN_FRAME_LEN || total_len > EDQ152_PRO_MAX_FRAME_LEN)
+    ESP_LOGD(TAG, "Received frame length: %d", total_len);
+    if(total_len < EDQ152_PRO_MIN_FRAME_LEN - 3 || total_len > EDQ152_PRO_MAX_FRAME_LEN)
     {
-        if (total_len == 9) {
-            // 某些模块恢复出厂设置等命令可能返回9字节的特殊帧，做兼容处理
-            ED_LOGW(TAG, "Special 9-byte frame received, treat as ACK or ignore. Frame: ");
-            char hexstr[32] = {0};
-            for (int i = 0; i < 9; i++) {
-                char tmp[4];
-                snprintf(tmp, sizeof(tmp), "%02X ", frame_buffer[i]);
-                strcat(hexstr, tmp);
-            }
-            ED_LOGW(TAG, "[9B] %s", hexstr);
-            // 可根据实际协议决定是否设置ack_status等
-            self->ack_status = 1;
-            self->received_response = NULL;
-            self->received_response_len = 0;
-            return ED_OK;
-        }
-        ED_LOGW(TAG, "Invalid frame length: %d", total_len);
+        ED_LOGE(TAG, "Invalid frame length: %d", total_len);
         return ED_FAIL;
     }
     // 读取剩余数据
-    rev_len = ed_radar_receive_data(&frame_buffer[index], (total_len - index)); //扣除帧头、长度共四个字节
+    rev_len = ed_radar_receive_data(&frame_buffer[index], (total_len - index));
     while(rev_len < (total_len - index))
     {
-        // 如果接收的数据长度小于预期，继续接收
         uint8_t temp_data[EDQ152_PRO_MAX_FRAME_LEN] = {0};
         uint16_t temp_len = ed_radar_receive_data(temp_data, (total_len - index) - rev_len);
         if(temp_len <= 0)
         {
             counter++;
-            if(counter > 10) // 如果连续5次没有接收到数据，则认为接收失败
+            if(counter > 10)
             {
-                ED_LOGW(TAG, "Failed to read frame_buffer length after multiple attempts");
+                ED_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
                 return ED_FAIL;
             }
-            vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+            vTaskDelay(pdMS_TO_TICKS(5));
             continue;
         }
         memcpy(&frame_buffer[index] + rev_len, temp_data, temp_len);
         rev_len += temp_len;
-        vTaskDelay(pdMS_TO_TICKS(5)); // 等待5ms后重试
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    // 一次性转发调试窗口（过滤A3 81帧）（过滤A3 80帧）
+    if (total_len > 8
+         && (!(frame_buffer[6] == 0xA3 && frame_buffer[7] == 0x81)
+          && !(frame_buffer[6] == 0xA3 && frame_buffer[7] == 0x80))
+        ) {
+        char hexstr[EDQ152_PRO_MAX_FRAME_LEN * 3 + 1];
+        int hexstr_len = 0;
+        for (int i = 0; i < total_len; ++i) {
+            hexstr_len += sprintf(&hexstr[hexstr_len], "%02X ", frame_buffer[i]);
+        }
+        hexstr[hexstr_len] = '\0';
+        ED_LOGI(TAG, "[RADAR RX] %s", hexstr);
     }
     // 读取帧尾
     if(frame_buffer[total_len - 1] != EDQ152_PRO_FRAME_TAIL)
     {
-        ED_LOGW(TAG, "Invalid frame tail: %02X", frame_buffer[total_len - 1]);
+        ED_LOGE(TAG, "Invalid frame tail: %02X", frame_buffer[total_len - 1]);
         return ED_FAIL;
     }
     // 计算校验和
     if(frame_buffer[total_len - 2] != edq152_checksum(frame_buffer, total_len - 2))
     {
-        ED_LOGW(TAG, "Checksum error");
+        ED_LOGE(TAG, "Checksum error");
         return ED_FAIL;
     }
      /**< 检查帧信息*/
     msg_id  = (frame_buffer[index++] << 8);
     msg_id |= frame_buffer[index++];
     op      = frame_buffer[index++];
-    cmd     = frame_buffer[index++];
-    tlv_len = (frame_buffer[index++] << 8);
-    tlv_len |= frame_buffer[index++];
+    if(total_len >= EDQ152_PRO_MIN_FRAME_LEN){
+        cmd     = frame_buffer[index++];
+        tlv_len = (frame_buffer[index++] << 8);
+        tlv_len |= frame_buffer[index++];
+        ESP_LOGD(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
+        // 处理响应
+        if (op == EDQ152_PRO_OP_REPORT && (msg_id >= self->expected_msg_id - 3 || msg_id <= self->expected_msg_id + 3))
+        { // REPORT响应
 
-    if(cmd != EDQ152_PRO_TYPE_REPORT_DATA)//过滤状态上报的日志
-    ED_LOGI(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
-
-    // 处理响应
-    if (op == EDQ152_PRO_OP_REPORT && (msg_id <= (self->expected_msg_id + 1)) && (msg_id >= (self->expected_msg_id - 1))) //msgid 容错处理
-    { // REPORT响应    
-        ED_LOGI(TAG, "Received REPORT response data");
-        if (tlv_len > 0 && tlv_len <= ED_RADAR_UART_BUFFER_SIZE)
-        {           
-            memcpy(self->response_buffer, &frame_buffer[index], (uint8_t)tlv_len);
-            self->received_response = self->response_buffer;
-            self->received_response_len = tlv_len;
-            self->ack_status = 1;
-            ED_LOGI(TAG, "Ack status set to 1");
-        }
-        else
-        {
-            ED_LOGE(TAG, "REPORT response data length invalid: tlv_len=%u, buffer_size=%u", tlv_len, (unsigned)ED_RADAR_UART_BUFFER_SIZE);
-        }
-    }
-    else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_REPORT_DATA )
-    { // 主动状态上报
-        ED_LOGD(TAG, "Received radar status report data");
-        if (tlv_len > 0)
-        {
-            self->data.channel_count = frame_buffer[index++];
-            ED_LOGD(TAG, "Channel count: %d", self->data.channel_count);
-            for (int i = 0; i < self->data.channel_count; i++)
+            if (tlv_len > 0 && tlv_len <=ED_RADAR_UART_BUFFER_SIZE)
             {
-                self->data.channels[i].channel = frame_buffer[index++];
-                self->data.channels[i].delay_presence = frame_buffer[index++];
-                self->data.channels[i].target_state = frame_buffer[index++];
-                self->data.channels[i].motion_direction = frame_buffer[index++];
-                self->data.channels[i].target_distance = (frame_buffer[index++] << 8);
-                self->data.channels[i].target_distance |= frame_buffer[index++];
-                self->data.channels[i].target_angle = (int8_t)frame_buffer[index++];
-                ED_LOGD(TAG, "Channel%d: Present=%d, Status=%d, Motion=%d, Distance=%dmm, Angle=%d°",
-                       self->data.channels[i].channel, self->data.channels[i].delay_presence, 
-                       self->data.channels[i].target_state, self->data.channels[i].motion_direction, 
-                       self->data.channels[i].target_distance, self->data.channels[i].target_angle);
+                ESP_LOGD(TAG, "Received REPORT response data");
+                memcpy(self->response_buffer, &frame_buffer[index], (uint8_t)tlv_len);
+                self->received_response = self->response_buffer;
+                self->received_response_len = tlv_len;
+                self->ack_status = 1;
             }
-            self->data.data_changed = 1; /**< 标记数据已更新 */
         }
-    }
-    else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_DEBUG_DATA )
-    { // 主动状态上报能量值
-        ESP_LOGD(TAG, "Received radar status report data");
-        if (tlv_len > 0)
-        {
-            for(int i = 0; i < tlv_len; i++)
+        else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_REPORT_DATA)
+        { // 主动状态上报
+            ESP_LOGD(TAG, "Received radar status report data");
+            if (tlv_len > 0)
             {
-                self->data.data_energy[i] = (frame_buffer[index++]);
+                self->data.channel_count = frame_buffer[index++];
+                ESP_LOGD(TAG, "Channel count: %d", self->data.channel_count);
+                for (int i = 0; i < self->data.channel_count; i++)
+                {
+                    self->data.channels[i].channel = frame_buffer[index++];
+                    self->data.channels[i].delay_presence = frame_buffer[index++];
+                    self->data.channels[i].target_state = frame_buffer[index++];
+                    self->data.channels[i].motion_direction = frame_buffer[index++];
+                    self->data.channels[i].target_distance = (frame_buffer[index++] << 8);
+                    self->data.channels[i].target_distance |= frame_buffer[index++];
+                    self->data.channels[i].target_angle = (int8_t)frame_buffer[index++];
+                    ESP_LOGD(TAG, "  Channel%d: Present=%d, Status=%d, Motion=%d, Distance=%dmm, Angle=%d°",
+                            self->data.channels[i].channel, self->data.channels[i].delay_presence, 
+                            self->data.channels[i].target_state, self->data.channels[i].motion_direction, 
+                            self->data.channels[i].target_distance, self->data.channels[i].target_angle);
+                }
+                self->data.data_changed = 1; /**< 标记数据已更新 */
             }
-            self->data.data_energy_flag = 1; /**< 标记数据已更新 */
-            // 输出能量数组日志
-            char energy_str[256] = {0};
-            int offset = 0;
-            for(int i = 0; i < tlv_len && offset < (int)sizeof(energy_str) - 4; i++) {
-                offset += snprintf(energy_str + offset, sizeof(energy_str) - offset, "%d ", self->data.data_energy[i]);
+        }else if (op == EDQ152_PRO_OP_STATUS && cmd == EDQ152_PRO_TYPE_DEBUG_DATA)
+        { // 主动状态上报能量值
+            ESP_LOGD(TAG, "Received radar status report data");
+            if (tlv_len > 0)
+            {
+                for(int i = 0; i < tlv_len; i++)
+                {
+                    self->data.data_energy[i] = (frame_buffer[index++]);
+                }
+                self->data.data_energy_flag = 1; /**< 标记数据已更新 */
             }
-            ED_LOGI(TAG, "Energy array: %s", energy_str);
         }
+    }else{
+        self->ack_status = 1;
     }
-    else if (op == EDQ152_PRO_OP_REPORT && cmd == EDQ152_PRO_TYPE_FACTORY_RESET) {
-        // 处理恢复出厂设置的响应
-        ED_LOGI(TAG, "Factory reset command acknowledged");
-        self->ack_status = 1; // 设置ACK状态
-        self->received_response = NULL;
-        self->received_response_len = 0;
-    }
-    else
-    {
-        // 其他情况，输出收到的内容（十六进制字符串）
-        char hexstr[256] = {0};
-        int offset = 0;
-        for (int i = 0; i < total_len && offset < (int)sizeof(hexstr) - 4; i++) {
-            offset += snprintf(hexstr + offset, sizeof(hexstr) - offset, "%02X ", frame_buffer[i]);
-        }
-        ED_LOGW(TAG, "[Unhandled] op=0x%02X cmd=0x%02X len=%d, raw: %s", op, cmd, tlv_len, hexstr);
-    }
-    
     return ED_OK;
 }
 
@@ -1122,6 +1079,36 @@ ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff)
     // onoff: 1=开(正常工作模式)，0=关(关闭模式)
     return edq152_set_work_mode(self, onoff ? 1 : 0);
 }
+
+/**
+ * @brief 设置雷达触发使能
+ * @param self 雷达实例指针
+ * @param enable 使能状态（1=使能，0=禁用）
+ * @return ED_OK 成功，其他值失败
+ * 
+ * 该函数用于设置雷达的触发使能状态。
+ * 使用EDQ152_PRO_TYPE_TRIGGE_ENABLE命令字，数据长度为1字节。
+ */
+ed_err_t edq152_set_trigger_enable(edq152_t* self, uint8_t enable)
+{
+    uint8_t frame_buffer[1] = {enable};
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGD(TAG, "Setting trigger enable status to %s...", (enable == 1) ? "Enabled" : "Disabled");
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self, EDQ152_PRO_OP_SET, EDQ152_PRO_TYPE_WORK_MODE, frame_buffer, 1, &response, &resp_len, EDQ152_PRO_TIMEOUT_MS, EDQ152_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= 1)
+    {
+        self->config.trigger_enable = response[0]; // 假设配置中有trigger_enable字段
+
+        ED_LOGD(TAG, "Set trigger enable successfully: %s",
+               (self->config.trigger_enable == 1) ? "Enabled" : "Disabled");
+        return ED_OK;
+    }
+
+    ED_LOGE(TAG, "Failed to set trigger enable");
+    return ED_FAIL;
+}
 /**
  * @brief 初始化EDQ152设备
  * @param dev 设备实例指针
@@ -1153,3 +1140,356 @@ edq152_t* edq152_init(void)
     return self;
 }
 #endif
+
+/**
+ * @brief 发送强制无人数据帧（主机发送，op=0xA1，cmd=0x1A），
+ *        数据固定为 0x01，长度为 1，重试 3 次
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_send_custom_frame_with_retry(edq152_t* self)
+{
+    if (self == NULL) {
+        ED_LOGE(TAG, "Invalid self pointer");
+        return ED_FAIL;
+    }
+
+    // 构建数据区，仅 1 字节：0x01
+    uint8_t frame_buffer[1] = {0x01};
+
+    uint8_t *response = NULL;
+    uint16_t resp_len = 0;
+
+    ED_LOGD(TAG, "Sending custom frame (op=0x1A, cmd=0x1F)");
+
+    // 调用带重试的发送接口（超时 1000ms，重试 3 次）
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        0xA1,        // op
+        0x1A,        // cmd
+        frame_buffer, // 数据区
+        sizeof(frame_buffer), // 数据长度
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+
+    if (ret == ED_OK) {
+        ED_LOGI(TAG, "Custom frame sent successfully, resp_len=%d", resp_len);
+        // 如果需要，可以在此解析 response
+        return ED_OK;
+    }
+
+    ED_LOGE(TAG, "Failed to send custom frame");
+    return ED_FAIL;
+}
+
+
+/**
+ * @brief 进入自学习状态并设置时长
+ * @param self edq152_t 结构体指针
+ * @param duration_seconds 自学习时长（单位：秒）
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_enter_self_learning(edq152_t* self, uint16_t duration_seconds)
+{
+    if (self == NULL) {
+        ED_LOGE(TAG, "edq152_enter_self_learning: self is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t frame_buffer[2] = {
+        (duration_seconds >> 8) & 0xFF,  // 高字节
+        duration_seconds & 0xFF          // 低字节
+    };
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGD(TAG, "Setting self-learning duration to %u seconds...", duration_seconds);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self, 
+        EDQ152_PRO_OP_SET, 
+        EDQ152_PRO_TYPE_ENTER_SELF_LEARNING,
+        frame_buffer,
+        sizeof(frame_buffer),
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+
+    if (ret == ED_OK) {
+        uint16_t confirmed_duration = (response[0] << 8) | response[1];
+        ED_LOGI(TAG, "Entered self-learning mode with duration: %u seconds", confirmed_duration);
+        return ED_OK;
+    }
+
+    ED_LOGE(TAG, "Failed to enter self-learning mode");
+    return ED_FAIL;
+}
+
+/**
+ * @brief 强制退出自学习状态
+ * @param self edq152_t 结构体指针
+ * @param mode 1：强制退出自学习并保存当前学习参数 2：强制退出自学习且不保存当前学习参数
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_force_exit_self_learning(edq152_t* self, uint8_t mode)
+{
+    if (self == NULL) {
+        ED_LOGE(TAG, "edq152_exit_self_learning: self is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (mode != 1 && mode != 2) {
+        ED_LOGE(TAG, "Invalid mode value: %d (must be 1 or 2)", mode);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t frame_buffer[1] = {mode};
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGD(TAG, "Forcing exit from self-learning mode with mode value: %d", mode);
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_SET,
+        EDQ152_PRO_TYPE_EXIT_SELF_LEARNING,
+        frame_buffer,
+        sizeof(frame_buffer),
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+
+    if (ret == ED_OK) {
+        if (response[0] == 1 || response[0] == 2) {
+            ED_LOGI(TAG, "Successfully exited self-learning mode with force value: %d", mode);
+            return ED_OK;
+        }
+    }
+
+    ED_LOGE(TAG, "Failed to exit self-learning mode with force value: %d", mode);
+    return ED_FAIL;
+}
+
+/**
+ * @brief 恢复自学习参数
+ * @param self edq152_t 结构体指针
+ * @param restore 恢复标志（1=恢复）
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_restore_self_learning(edq152_t* self, uint8_t restore)
+{
+    if (self == NULL) {
+        ED_LOGE(TAG, "edq152_restore_self_learning: self is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    if (restore != 1) {
+        ED_LOGE(TAG, "Invalid restore value: %d (must be 1)", restore);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t frame_buffer[1] = {restore};
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGD(TAG, "Restoring self-learning parameters...");
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_SET,
+        EDQ152_PRO_TYPE_RESTORE_SELF_LEARNING,
+        frame_buffer,
+        sizeof(frame_buffer),
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+
+    if (ret == ED_OK) {
+        if (response[0] == 1) {
+            ED_LOGI(TAG, "Successfully restored self-learning parameters");
+            return ED_OK;
+        }
+    }
+
+    ED_LOGE(TAG, "Failed to restore self-learning parameters");
+    return ED_FAIL;
+}
+
+/**
+ * @brief 获取自学习剩余时长
+ * @param self edq152_t 结构体指针
+ * @param remaining_seconds 剩余时长（单位：秒），输出参数
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_get_self_learning_time(edq152_t* self, uint16_t* remaining_seconds)
+{
+    if (self == NULL || remaining_seconds == NULL) {
+        ED_LOGE(TAG, "edq152_get_self_learning_time: invalid arguments");
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGD(TAG, "Getting remaining self-learning time...");
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_GET,
+        EDQ152_PRO_TYPE_GET_SELF_LEARNING_TIME,
+        NULL,
+        0,
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+
+    if (ret == ED_OK) {
+        *remaining_seconds = (response[0] << 8) | response[1];
+        ED_LOGI(TAG, "Self-learning remaining time: %u seconds", *remaining_seconds);
+        return ED_OK;
+    }
+
+    ED_LOGE(TAG, "Failed to get remaining self-learning time");
+    return ED_FAIL;
+}
+/**
+ * @brief 获取雷达固件版本
+ * @param self edq152_t 结构体指针
+ * @param radar_banben 字符串缓冲区指针
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_get_self_radar_banben(edq152_t* self, uint8_t* radar_banben)
+{
+    if (self == NULL || radar_banben == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_GET,
+        EDQ152_PRO_TYPE_MODULE_INFO,
+        NULL,
+        0,
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+    if (ret == ED_OK) {
+        memcpy(radar_banben, response, resp_len);
+        radar_banben[resp_len] = '\0'; // 确保字符串以 null 结尾
+        return ED_OK;
+    }
+    return ED_FAIL;
+}
+/**
+ * @brief 重置自学习参数
+ * @param self edq152_t 结构体指针
+ * @param mode 1：恢复到上一次学习的参数
+ *             2：恢复到默认参数
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_self_learning_reset(edq152_t* self ,uint8_t mode)
+{
+    if (self == NULL) {
+        ED_LOGE(TAG, "edq152_self_learning_reset: self is NULL");
+        return ESP_ERR_INVALID_ARG;
+    }
+    uint8_t frame_buffer[1] = { mode };
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ED_LOGD(TAG, "Resetting radar self-learning parameters...");
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_SET,
+        EDQ152_PRO_TYPE_RESTORE_SELF_LEARNING,
+        frame_buffer,
+        sizeof(frame_buffer),
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+
+    if (ret == ED_OK) {
+        ED_LOGD(TAG, "Radar self-learning parameters reset successfully");
+        return ED_OK;
+    }
+
+    ED_LOGE(TAG, "Failed to reset radar self-learning parameters");
+    return ED_FAIL;
+}
+/**
+ * @brief 获取雷达运动阈值参数
+ * @param self edq152_t 结构体指针
+ * @param radar_threshold 字符串缓冲区指针
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_get_self_radar_threshold_motion(edq152_t* self, uint8_t* radar_threshold)
+{
+    if (self == NULL || radar_threshold == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_GET,
+        EDQ152_PRO_TYPE_MOTION_THRESHOLD,
+        NULL,
+        0,
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+    if (ret == ED_OK && resp_len == 40) {
+        memcpy(radar_threshold, response, resp_len);
+        return ED_OK;
+    }
+    return ED_FAIL;
+}
+/**
+ * @brief 获取雷达存在阈值参数
+ * @param self edq152_t 结构体指针
+ * @param radar_banben 字符串缓冲区指针
+ * @return ED_OK 成功，其他值失败
+ */
+ed_err_t edq152_get_self_radar_threshold_presence(edq152_t* self, uint8_t* radar_threshold)
+{
+    if (self == NULL || radar_threshold == NULL) {
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    uint8_t *response;
+    uint16_t resp_len;
+
+    ed_err_t ret = edq152_send_command_and_wait_several_time(
+        self,
+        EDQ152_PRO_OP_GET,
+        EDQ152_PRO_TYPE_PRESENCE_THRESHOLD,
+        NULL,
+        0,
+        &response,
+        &resp_len,
+        EDQ152_PRO_TIMEOUT_MS,
+        EDQ152_PRO_RETRY_TIMES
+    );
+    if (ret == ED_OK && resp_len == 40) {
+        memcpy(radar_threshold, response, resp_len);
+        return ED_OK;
+    }
+    return ED_FAIL;
+}

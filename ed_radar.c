@@ -126,7 +126,7 @@ void* ed_radar_creat(uint32_t module)
     gpio_config_t io_conf = {
         .intr_type = GPIO_INTR_DISABLE,
         .mode = GPIO_MODE_OUTPUT,
-        .pin_bit_mask = (1ULL << ED_RADAR_PIN_EN),
+        .pin_bit_mask = (1ULL << GPIO_NUM_6),
         .pull_down_en = 1,
         .pull_up_en = 0,
     };
@@ -158,7 +158,7 @@ void* ed_radar_creat(uint32_t module)
         ED_LOGE(TAG, "uart params set failed");
         return NULL;
     }
-    ret = uart_set_pin(ED_RADAR_UART_NUM, ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    ret = uart_set_pin(ED_RADAR_UART_NUM, GPIO_NUM_3, GPIO_NUM_4, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (ret != ED_OK)
     {
         ED_LOGE(TAG, "uart pins set failed");
