@@ -9,6 +9,9 @@ set(COMPONENT_REQUIRES
 )
 set(COMPONENT_SRCS  "ed_radar.c" 
                 "radar/edq152.c"
+                "radar/edq152_lp.c"
+                "radar/edv163.c"
+                "radar/edv163_ascii.c"
  )    
                     
 set(COMPONENT_ADD_INCLUDEDIRS   "."

@@ -33,6 +33,9 @@ extern "C" {
 #ifndef ED_RADAR_DEVICE
 #define ED_RADAR_DEVICE_UNKNOW                0
 #define ED_RADAR_DEVICE_EDQ152                1
+#define ED_RADAR_DEVICE_EDQ152_LP             2
+#define ED_RADAR_DEVICE_EDV163                3
+#define ED_RADAR_DEVICE_EDV163_ASCII          4
 #define ED_RADAR_DEVICE                       CONFIG_RADAR_DEVICE
 #endif
 
@@ -56,8 +59,22 @@ extern "C" {
 #define ED_RADAR_UART_BAUDRATE                 CONFIG_RADAR_UART_BAUDRATE
 #define ED_RADAR_UART_BUFFER_SIZE              CONFIG_RADAR_UART_BUFFER_SIZE
 
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
+#include "radar/edq152_lp.h"
+#define ED_RADAR_UART_BAUDRATE                 CONFIG_RADAR_UART_BAUDRATE
+#define ED_RADAR_UART_BUFFER_SIZE              CONFIG_RADAR_UART_BUFFER_SIZE
 
-#elif (ED_RADAR_DEVICE == ED_RADAR_UNKNOW)
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+#include "radar/edv163.h"
+#define ED_RADAR_UART_BAUDRATE                 CONFIG_RADAR_UART_BAUDRATE
+#define ED_RADAR_UART_BUFFER_SIZE              CONFIG_RADAR_UART_BUFFER_SIZE
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163_ASCII)
+#include "radar/edv163_ascii.h"
+#define ED_RADAR_UART_BAUDRATE                 CONFIG_RADAR_UART_BAUDRATE
+#define ED_RADAR_UART_BUFFER_SIZE              CONFIG_RADAR_UART_BUFFER_SIZE
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_UNKNOW)
 #error "未定义的雷达设备类型，请检查ED_RADAR_DEVICE设置"
 #endif
 
