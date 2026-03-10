@@ -199,6 +199,20 @@ typedef struct {
     uint8_t            ack_status;            /**< ACK状态标志，0=未收到，1=收到，-1=异常 */
 } __attribute__((packed)) edq152_t;
 
+/**
+ * @brief EDQ152 原始帧回调
+ * @details 当驱动在 @ref edq152_data_handle 中收到并拼接出一帧完整数据(按帧头+长度读满)时触发。
+ *          该回调在雷达接收任务上下文中被同步调用；回调内应尽量快速返回。
+ */
+typedef void (*edq152_raw_frame_cb_t)(const uint8_t *frame, uint16_t len, void *user_ctx);
+
+/**
+ * @brief 注册/注销 EDQ152 原始帧回调
+ * @param cb 回调函数；传 NULL 表示注销
+ * @param user_ctx 用户上下文指针，将透传给回调
+ */
+void edq152_register_raw_frame_callback(edq152_raw_frame_cb_t cb, void *user_ctx);
+
 
 
 extern  uint8_t light_different ; // 光照变化标志

@@ -27,44 +27,44 @@ const edq152_t edq152_default_config = {
         .channel_ranges = {
             {
                 .channel = 1,             // 通道号
-                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
-                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
+                .min_motion_dist = 500,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 4000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
-                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
-                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
+                .min_presence_dist = 500, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 4000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             },
             {
                 .channel = 2,             // 通道号
-                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
-                .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
+                .min_motion_dist = 500,   // 最小运动检测距离，单位：mm
+                .max_motion_dist = 4000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
-                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
-                .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
+                .min_presence_dist = 500, // 最小存在检测距离，单位：mm
+                .max_presence_dist = 4000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             },
             {
                 .channel = 3,             // 通道号
-                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .min_motion_dist = 500,   // 最小运动检测距离，单位：mm
                 .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
-                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .min_presence_dist = 500, // 最小存在检测距离，单位：mm
                 .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
             },
             {
                 .channel = 4,             // 通道号
-                .min_motion_dist = 600,   // 最小运动检测距离，单位：mm
+                .min_motion_dist = 500,   // 最小运动检测距离，单位：mm
                 .max_motion_dist = 5000,  // 最大运动检测距离，单位：mm
                 .min_motion_angle = -90,  // 最小运动检测角度，单位：度
                 .max_motion_angle = 90,   // 最大运动检测角度，单位：度
-                .min_presence_dist = 600, // 最小存在检测距离，单位：mm
+                .min_presence_dist = 500, // 最小存在检测距离，单位：mm
                 .max_presence_dist = 5000,// 最大存在检测距离，单位：mm
                 .min_presence_angle = -90,// 最小存在检测角度，单位：度
                 .max_presence_angle = 90  // 最大存在检测角度，单位：度
@@ -462,6 +462,15 @@ static ed_err_t edq152_send_command_and_wait_several_time(edq152_t* self, uint8_
     return ret;
 }
 
+// 原始帧回调（用于上层调试透传）
+static edq152_raw_frame_cb_t s_raw_frame_cb = NULL;
+static void *s_raw_frame_user_ctx = NULL;
+
+void edq152_register_raw_frame_callback(edq152_raw_frame_cb_t cb, void *user_ctx) {
+    s_raw_frame_cb = cb;
+    s_raw_frame_user_ctx = user_ctx;
+}
+
 
 /**
  * @brief 处理雷达数据
@@ -494,11 +503,13 @@ ed_err_t edq152_data_handle(edq152_t* self)
             }
             else
             {
-                vTaskDelay(pdMS_TO_TICKS(5));
                 continue;
             }
         }
-        vTaskDelay(pdMS_TO_TICKS(5));
+        if (rev_len <= 0) {
+            // 没读到数据时再让出CPU，避免空转；不要在每个字节都延时，否则会跟不上雷达输出。
+            vTaskDelay(pdMS_TO_TICKS(1));
+        }
     }
     index += 2; // 跳过帧头
     // 读取数据长度
@@ -515,12 +526,11 @@ ed_err_t edq152_data_handle(edq152_t* self)
                 ED_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
                 return ED_FAIL;
             }
-            vTaskDelay(pdMS_TO_TICKS(5));
+            vTaskDelay(pdMS_TO_TICKS(1));
             continue;
         }
         memcpy((uint8_t*)&frame_buffer[index] + rev_len, temp_data, temp_len);
         rev_len += temp_len;
-        vTaskDelay(pdMS_TO_TICKS(5));
     }
     total_len = (frame_buffer[index] << 8) | (frame_buffer[index+1]); // 获取帧长度
     index += 2; // 跳过长度字段
@@ -544,13 +554,19 @@ ed_err_t edq152_data_handle(edq152_t* self)
                 ED_LOGE(TAG, "Failed to read frame_buffer length after multiple attempts");
                 return ED_FAIL;
             }
-            vTaskDelay(pdMS_TO_TICKS(5));
+            vTaskDelay(pdMS_TO_TICKS(1));
             continue;
         }
         memcpy(&frame_buffer[index] + rev_len, temp_data, temp_len);
         rev_len += temp_len;
-        vTaskDelay(pdMS_TO_TICKS(5));
     }
+
+    // 把雷达“收到的任何完整帧”交给上层（如BLE调试上报）。
+    // 注意：这里在校验/解析前回调，便于上层拿到原始字节流（包括校验失败的帧）。
+    if (s_raw_frame_cb != NULL && total_len > 0 && total_len <= EDQ152_PRO_MAX_FRAME_LEN) {
+        s_raw_frame_cb(frame_buffer, total_len, s_raw_frame_user_ctx);
+    }
+
     // 一次性转发调试窗口（过滤A3 81帧）（过滤A3 80帧）
     if (total_len > 8
          && (!(frame_buffer[6] == 0xA3 && frame_buffer[7] == 0x81)
