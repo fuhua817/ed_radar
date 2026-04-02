@@ -48,7 +48,7 @@ config RADAR_PIN_EN
         GPIO pin for radar EN.
 
 config RADAR_PIN_PRESENCE
-    int "雷达有无人状态引脚"
+    int "Radar presence status pin"
     default 9
     range 0 39
     help
