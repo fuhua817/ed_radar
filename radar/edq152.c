@@ -5,6 +5,8 @@
 
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
 #include <stdlib.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
 #include "radar/edq152.h"
 
 
@@ -389,7 +391,6 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
         return ret;
     }
     // 获取消息ID
-    // self->expected_msg_id = (frame_buffer[4] << 8) | frame_buffer[5];
     self->expected_msg_id = self->msg_id_counter - 1;
     // 清除之前的响应
     self->received_response = NULL;
@@ -452,13 +453,35 @@ static ed_err_t edq152_send_command_and_wait_several_time(edq152_t* self, uint8_
 {
     int retry = 0;
     ed_err_t ret = ED_FAIL;
+    
+    // 尝试获取互斥锁，每次等待1ms，最长等待5000ms
+    if (self->tx_mutex != NULL) {
+        uint32_t wait_count = 0;
+        while (xSemaphoreTake((SemaphoreHandle_t)self->tx_mutex, pdMS_TO_TICKS(1)) != pdTRUE) {
+            wait_count++;
+            if (wait_count >= 5000) {
+                ED_LOGW(TAG, "Failed to acquire tx_mutex after 5000ms");
+                return ED_FAIL;
+            }
+        }
+        ED_LOGD(TAG, "Acquired tx_mutex after %ldms", wait_count);
+    }
+    
     while (retry < times) {
         ret = edq152_send_command_and_wait(self, op, cmd, data, data_len, response, resp_len, timeout_ms);
         if (ret == ED_OK) {
-            return ED_OK;
+            break;
         }
         retry++;
     }
+    
+    // 发送完成后等待233ms再释放锁
+    if (self->tx_mutex != NULL) {
+        vTaskDelay(pdMS_TO_TICKS(233));
+        xSemaphoreGive((SemaphoreHandle_t)self->tx_mutex);
+        ED_LOGD(TAG, "Released tx_mutex after 233ms delay");
+    }
+    
     return ret;
 }
 
@@ -518,6 +541,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
     {
         uint8_t temp_data[2] = {0};
         uint16_t temp_len = ed_radar_receive_data(temp_data, 2 - rev_len);
+        counter = 0;
         if(temp_len <= 0)
         {
             counter++;
@@ -546,6 +570,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
     {
         uint8_t temp_data[EDQ152_PRO_MAX_FRAME_LEN] = {0};
         uint16_t temp_len = ed_radar_receive_data(temp_data, (total_len - index) - rev_len);
+        counter = 0;
         if(temp_len <= 0)
         {
             counter++;
@@ -715,8 +740,8 @@ ed_err_t edq152_set_detect_delay_time(edq152_t* self, uint16_t delay_seconds)
     uint8_t frame_buffer[2] = {0};
     uint8_t *response;
     uint16_t resp_len;
-    if (delay_seconds < 1) {
-        delay_seconds = 1; // 最小延时为1秒
+    if (delay_seconds < 2) {
+        delay_seconds = 2; // 最小延时为2秒
     }
     ED_LOGD(TAG, "Setting detect delay time to %d...", delay_seconds);
     frame_buffer[0] = (delay_seconds >> 8) & 0xFF; // 高字节
@@ -1153,6 +1178,15 @@ edq152_t* edq152_init(void)
         free(self);
         return NULL;
     }
+    
+    // 创建发送互斥锁
+    self->tx_mutex = (void*)xSemaphoreCreateMutex();
+    if (self->tx_mutex == NULL) {
+        ED_LOGW(TAG, "Failed to create tx_mutex, continuing without mutex");
+    } else {
+        ED_LOGI(TAG, "Created tx_mutex for EDQ152 device");
+    }
+    
     return self;
 }
 #endif

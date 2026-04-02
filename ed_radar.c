@@ -13,6 +13,9 @@
 #include "ed_log.h"
 #include "ed_radar.h"
 #include "radar/edq152.h"
+#include "radar/edq152_lp.h"
+#include "radar/edv163.h"
+#include "radar/edv163_ascii.h"
 
 static const char *TAG = "ed_radar";
 
@@ -103,7 +106,7 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     }
     for(int i = 0; i < rev_len; i++)
     {
-        ED_LOGD(TAG, "Received data: %02X", data[i]);
+        ED_LOGI(TAG, "Received data: %02X", data[i]);
     }
 
     if (s_raw_rx_cb != NULL && rev_len > 0) {
@@ -195,7 +198,19 @@ void* ed_radar_creat(uint32_t module)
     switch(module)
     {
         case ED_RADAR_DEVICE_EDQ152:
+        #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
             return edq152_init();
+        #endif
+        case ED_RADAR_DEVICE_EDQ152_LP:
+        #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
+            return edq152_lp_init(NULL);
+        #endif
+        case ED_RADAR_DEVICE_EDV163:
+        #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+            return edv163_init();
+        #endif
+        case ED_RADAR_DEVICE_EDV163_ASCII:
+            return edv163_ascii_init();
         case ED_RADAR_DEVICE_UNKNOW:
         default:
             ED_LOGE(TAG, "Unknow radar device type, please check ED_RADAR_DEVICE setting");

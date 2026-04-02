@@ -47,6 +47,13 @@ config RADAR_PIN_EN
     help
         GPIO pin for radar EN.
 
+config RADAR_PIN_PRESENCE
+    int "雷达有无人状态引脚"
+    default 9
+    range 0 39
+    help
+        GPIO pin for radar presence level input.
+
 
 choice CHOICE_ED_RADAR_TYPE
     prompt "Select ED_RADAR model"
@@ -58,6 +65,12 @@ choice CHOICE_ED_RADAR_TYPE
         bool "UNKNOW"
     config ED_RADAR_DEVICE_EDQ152
         bool "EDQ152"
+    config ED_RADAR_DEVICE_EDQ152_LP
+        bool "EDQ152_LP"
+    config ED_RADAR_DEVICE_EDV163
+        bool "EDV163"
+    config ED_RADAR_DEVICE_EDV163_ASCII
+        bool "EDV163_ASCII"
         
 endchoice
 
@@ -66,6 +79,9 @@ config RADAR_DEVICE
     int
     default 0 if ED_RADAR_DEVICE_UNKNOW
     default 1 if ED_RADAR_DEVICE_EDQ152
+    default 2 if ED_RADAR_DEVICE_EDQ152_LP
+    default 3 if ED_RADAR_DEVICE_EDV163
+    default 4 if ED_RADAR_DEVICE_EDV163_ASCII
 
 config RADAR_UART_BAUDRATE
     int "Radar UART baud rate"
