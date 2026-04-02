@@ -106,7 +106,7 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     }
     for(int i = 0; i < rev_len; i++)
     {
-        ED_LOGI(TAG, "Received data: %02X", data[i]);
+        ED_LOGD(TAG, "Received data: %02X", data[i]);
     }
 
     if (s_raw_rx_cb != NULL && rev_len > 0) {
