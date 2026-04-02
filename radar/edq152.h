@@ -65,6 +65,10 @@ typedef enum {
     EDQ152_PRO_TYPE_FORCE_NO_PERSON_30MIN = 0x1D, /**< 30min强制进入无人功能开/关 */
     EDQ152_PRO_TYPE_DEBUG_MODE            = 0x1E, /**< 调试模式 */
     EDQ152_PRO_TYPE_FACTORY_RESET         = 0x1F, /**< 出厂设置状态 */
+    EDQ152_PRO_TYPE_ENTER_SELF_LEARNING   = 0x20, /**< 进入自学习状态并设置时长 */
+    EDQ152_PRO_TYPE_EXIT_SELF_LEARNING    = 0x21, /**< 强制退出自学习 */
+    EDQ152_PRO_TYPE_RESTORE_SELF_LEARNING = 0x22, /**< 自学习参数恢复 */
+    EDQ152_PRO_TYPE_GET_SELF_LEARNING_TIME= 0x23, /**< 读取自学习剩余时长 */
     EDQ152_PRO_TYPE_DEBUG_DATA            = 0x80, /**< 调试数据输出 */
     EDQ152_PRO_TYPE_REPORT_DATA           = 0x81  /**< 上报数据 */
 } edq152_type_t;
@@ -196,6 +200,25 @@ typedef struct {
     void              *tx_mutex;              /**< 发送互斥锁句柄 */
 } __attribute__((packed)) edq152_t;
 
+/**
+ * @brief EDQ152 原始帧回调
+ * @details 当驱动在 @ref edq152_data_handle 中收到并拼接出一帧完整数据(按帧头+长度读满)时触发。
+ *          该回调在雷达接收任务上下文中被同步调用；回调内应尽量快速返回。
+ */
+typedef void (*edq152_raw_frame_cb_t)(const uint8_t *frame, uint16_t len, void *user_ctx);
+
+/**
+ * @brief 注册/注销 EDQ152 原始帧回调
+ * @param cb 回调函数；传 NULL 表示注销
+ * @param user_ctx 用户上下文指针，将透传给回调
+ */
+void edq152_register_raw_frame_callback(edq152_raw_frame_cb_t cb, void *user_ctx);
+
+
+
+extern  uint8_t light_different ; // 光照变化标志
+extern  uint8_t light_gain ;  //增益系数
+
 extern const edq152_t edq152_default_config; /**< EDQ152默认配置参数结构体声明 */
 
 edq152_t* edq152_init(void); /**< 初始化EDQ152设备 */
@@ -208,8 +231,18 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
 ed_err_t edq152_set_sensitivity_presence(edq152_t* self, uint8_t door, uint8_t* sensitivity, uint8_t channel_num); /**< 设置持续存在灵敏度函数 */
 ed_err_t edq152_set_energy_notify_onoff(edq152_t* self, uint8_t onoff); /**< 设置能量通知开关函数 */
 ed_err_t edq152_set_radar_onoff(edq152_t* self, uint8_t onoff); /**< 设置雷达开关状态函数 */
+ed_err_t edq152_set_trigger_enable(edq152_t* self, uint8_t enable); /**< 设置雷达触发使能函数 */
 ed_err_t edq152_factory_reset(edq152_t* self); /**< 恢复出厂设置函数 */
+ed_err_t edq152_send_custom_frame_with_retry(edq152_t* self);/**<发送强制无人状态帧 */
 
+ed_err_t edq152_enter_self_learning(edq152_t* self, uint16_t duration_seconds); /**< 进入自学习状态并设置时长 */
+ed_err_t edq152_force_exit_self_learning(edq152_t* self, uint8_t mode); /**< 强制退出自学习 */
+ed_err_t edq152_restore_self_learning(edq152_t* self, uint8_t restore); /**< 恢复自学习参数 */
+ed_err_t edq152_get_self_learning_time(edq152_t* self, uint16_t* remaining_seconds); /**< 获取自学习剩余时长 */
+ed_err_t edq152_get_self_radar_banben(edq152_t* self, uint8_t* radar_banben); /**< 获取雷达版本信息 */
+ed_err_t edq152_self_learning_reset(edq152_t* self ,uint8_t mode);/**< 雷达自学习参数恢复默认 */
+ed_err_t edq152_get_self_radar_threshold_motion(edq152_t* self, uint8_t* radar_threshold);/**< 获取雷达自学习运动阈值信息 */
+ed_err_t edq152_get_self_radar_threshold_presence(edq152_t* self, uint8_t* radar_threshold);/**< 获取雷达自学习存在阈值信息 */
 #ifdef __cplusplus
 }
 

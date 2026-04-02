@@ -83,6 +83,9 @@ ed_err_t ed_radar_enable(bool state);
 ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len);
 ed_err_t ed_radar_receive_data(uint8_t *data, uint16_t len);
 
+typedef void (*ed_radar_raw_rx_cb_t)(const uint8_t *data, uint16_t len, void *user_ctx);
+void ed_radar_register_raw_rx_callback(ed_radar_raw_rx_cb_t cb, void *user_ctx);
+
 
 #ifdef __cplusplus
 }

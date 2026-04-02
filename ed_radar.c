@@ -19,6 +19,15 @@
 
 static const char *TAG = "ed_radar";
 
+static ed_radar_raw_rx_cb_t s_raw_rx_cb = NULL;
+static void *s_raw_rx_user_ctx = NULL;
+
+void ed_radar_register_raw_rx_callback(ed_radar_raw_rx_cb_t cb, void *user_ctx)
+{
+    s_raw_rx_cb = cb;
+    s_raw_rx_user_ctx = user_ctx;
+}
+
 #if (ED_RADAR_USE_SOFT_SERIAL == 1)
 static ed_sws_t* sws_radar;
 #endif
@@ -88,7 +97,8 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     }
     // 接收数据从IOT模块
 #if (ED_RADAR_USE_SOFT_SERIAL == 0)
-    int rev_len = uart_read_bytes(ED_RADAR_UART_NUM, data, len, 100 / portTICK_PERIOD_MS);
+    // 缩短读超时：便于用“空闲间隙”快速分段调试数据，同时避免非协议/不完整数据长时间卡住。
+    int rev_len = uart_read_bytes(ED_RADAR_UART_NUM, data, len, 10 / portTICK_PERIOD_MS);
     if (rev_len < 0)
     {
         ED_LOGE(TAG, "Failed to read data from radar module");
@@ -97,6 +107,10 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     for(int i = 0; i < rev_len; i++)
     {
         ED_LOGI(TAG, "Received data: %02X", data[i]);
+    }
+
+    if (s_raw_rx_cb != NULL && rev_len > 0) {
+        s_raw_rx_cb(data, (uint16_t)rev_len, s_raw_rx_user_ctx);
     }
 #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
     // 使用软串口接收数据
@@ -111,6 +125,10 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     {
         data[i] = ed_sws_read(sws_radar);
         ED_LOGD(TAG, "Received data: %02X", data[i]);
+    }
+
+    if (s_raw_rx_cb != NULL && rev_len > 0) {
+        s_raw_rx_cb(data, (uint16_t)rev_len, s_raw_rx_user_ctx);
     }
 #endif
     return rev_len;
@@ -129,7 +147,7 @@ void* ed_radar_creat(uint32_t module)
     gpio_config_t io_conf = {
         .intr_type = GPIO_INTR_DISABLE,
         .mode = GPIO_MODE_OUTPUT,
-        .pin_bit_mask = (1ULL << ED_RADAR_PIN_EN),
+        .pin_bit_mask = (1ULL << GPIO_NUM_6),
         .pull_down_en = 1,
         .pull_up_en = 0,
     };
@@ -161,7 +179,7 @@ void* ed_radar_creat(uint32_t module)
         ED_LOGE(TAG, "uart params set failed");
         return NULL;
     }
-    ret = uart_set_pin(ED_RADAR_UART_NUM, ED_RADAR_PIN_TX, ED_RADAR_PIN_RX, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    ret = uart_set_pin(ED_RADAR_UART_NUM, GPIO_NUM_3, GPIO_NUM_4, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
     if (ret != ED_OK)
     {
         ED_LOGE(TAG, "uart pins set failed");
