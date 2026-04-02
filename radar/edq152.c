@@ -378,7 +378,6 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
                                        uint8_t **response, uint16_t *resp_len,
                                        uint32_t timeout_ms)
 {
-    uint16_t counter = 0;
     ed_err_t ret = ED_OK;
     uint8_t  frame_buffer[EDQ152_PRO_MAX_FRAME_LEN];
     uint16_t frame_len = EDQ152_PRO_MAX_FRAME_LEN;
