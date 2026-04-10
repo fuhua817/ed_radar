@@ -22,10 +22,10 @@ const edq152_t edq152_default_config = {
         .device_id = "EDQ152_VB", // 设备ID字符串
         .firmware_version = "V2.0.0", // 固件版本
         .baudrate = EDQ152_PRO_BAUD_256000, // 默认波特率256000
-        .detect_delay = 60,        // 检测延时，单位：秒
+        .detect_delay = 10,        // 检测延时，单位：秒
         .lock_time = 2,            // 锁定时间，单位：秒
         .channel_count = 1,        // 通道数量
-        .install_height = 3.0,    // 安装高度，单位：dm
+        .install_height = 3000,    // 安装高度，单位：mm
         .channel_ranges = {
             {
                 .channel = 1,             // 通道号
@@ -900,6 +900,42 @@ ed_err_t edq152_set_sensitivity_motion(edq152_t* self, uint8_t door, uint8_t* se
     return ED_FAIL;
 }
 
+
+/**
+ * @brief 设置存在延时触发时间。
+ * @param seconds 存在延时触发时间，单位为秒。
+ * @return ED_OK 成功，其他值失败。
+ */
+ed_err_t edq152_set_presence_detect_time(edq152_t* self, uint16_t seconds)
+{
+    uint8_t frame_buffer[2] = {0};
+    uint8_t *response;
+    uint16_t resp_len;
+
+    if (self == NULL) {
+        return ED_FAIL;
+    }
+
+    frame_buffer[0] = (seconds >> 8) & 0xFF;
+    frame_buffer[1] = seconds & 0xFF;
+    ed_err_t ret = edq152_send_command_and_wait_several_time(self,
+                                                             EDQ152_PRO_OP_SET,
+                                                             EDQ152_PRO_TYPE_PRESENCE_DETECT_TIME,
+                                                             frame_buffer,
+                                                             sizeof(frame_buffer),
+                                                             &response,
+                                                             &resp_len,
+                                                             EDQ152_PRO_TIMEOUT_MS,
+                                                             EDQ152_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= 2) {
+        self->config.presence_detect_time = ((uint16_t)response[0] << 8) | response[1];
+        ED_LOGI(TAG, "Set presence detect time successfully: %u seconds", self->config.presence_detect_time);
+        return ED_OK;
+    }
+
+    ED_LOGW(TAG, "Failed to set presence detect time: ret=%d, resp_len=%u", ret, resp_len);
+    return ED_FAIL;
+}
 /**
  * @brief 设置（存在）保持存在的灵敏度
  * @param sensitivity 灵敏度值
