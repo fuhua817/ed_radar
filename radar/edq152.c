@@ -391,6 +391,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
     }
     // 获取消息ID
     self->expected_msg_id = self->msg_id_counter - 1;
+    self->expected_cmd = cmd;
     // 清除之前的响应
     self->received_response = NULL;
     self->received_response_len = 0;
@@ -412,7 +413,7 @@ static ed_err_t edq152_send_command_and_wait(edq152_t* self, uint8_t op, uint8_t
     self->ack_status = 0; /**< 重置ACK状态 */
     // 等待响应（基于时间戳，避免调度延迟导致误差）
     TickType_t start_ticks = xTaskGetTickCount();
-    TickType_t timeout_ticks = pdMS_TO_TICKS(233);
+    TickType_t timeout_ticks = pdMS_TO_TICKS(timeout_ms);
     while (self->ack_status == 0)
     {
         vTaskDelay(pdMS_TO_TICKS(10)); /**< 轻微让出CPU，避免忙等 */
@@ -626,8 +627,8 @@ ed_err_t edq152_data_handle(edq152_t* self)
         tlv_len |= frame_buffer[index++];
         ESP_LOGD(TAG, "Received response: msg_id=%d, op=0x%02X, cmd=0x%02X, len=%d", msg_id, op, cmd, tlv_len);
         // 处理响应
-        if (op == EDQ152_PRO_OP_REPORT && (msg_id >= self->expected_msg_id - 3 || msg_id <= self->expected_msg_id + 3))
-        { // REPORT响应
+        if (op == EDQ152_PRO_OP_REPORT && cmd == self->expected_cmd)
+        { // REPORT响应：按命令字匹配，避免误收其他命令的返回
 
             if (tlv_len > 0 && tlv_len <=ED_RADAR_UART_BUFFER_SIZE)
             {
@@ -1413,6 +1414,9 @@ ed_err_t edq152_restore_self_learning(edq152_t* self, uint8_t restore)
  */
 ed_err_t edq152_get_self_learning_time(edq152_t* self, uint16_t* remaining_seconds)
 {
+    const uint32_t self_learning_timeout_ms = 1000;
+    const uint32_t self_learning_retry_times = 1;
+
     if (self == NULL || remaining_seconds == NULL) {
         ED_LOGE(TAG, "edq152_get_self_learning_time: invalid arguments");
         return ESP_ERR_INVALID_ARG;
@@ -1430,11 +1434,11 @@ ed_err_t edq152_get_self_learning_time(edq152_t* self, uint16_t* remaining_secon
         0,
         &response,
         &resp_len,
-        EDQ152_PRO_TIMEOUT_MS,
-        EDQ152_PRO_RETRY_TIMES
+        self_learning_timeout_ms,
+        self_learning_retry_times
     );
 
-    if (ret == ED_OK) {
+    if (ret == ED_OK && resp_len >= 2) {
         *remaining_seconds = (response[0] << 8) | response[1];
         ED_LOGI(TAG, "Self-learning remaining time: %u seconds", *remaining_seconds);
         return ED_OK;
