@@ -288,6 +288,12 @@ ed_radar_obj_t* ed_radar_creat(uint32_t module)
     free(obj);
     return NULL;
 }
+
+/**
+ * @brief Handle and process radar data
+ * @param obj Pointer to radar object
+ * @return ED_OK on success, others on failure
+ */
 ed_err_t ed_radar_data_handle(ed_radar_obj_t *obj)
 {
     if (!obj || !obj->ctx) return ED_FAIL;
