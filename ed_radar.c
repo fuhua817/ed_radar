@@ -16,11 +16,22 @@
 #include "radar/edq152_lp.h"
 #include "radar/edv163.h"
 #include "radar/edv163_ascii.h"
+#include "radar/edv11p.h"
+
+struct ed_radar_obj_s {
+    uint32_t type;
+    void *ctx;
+};
 
 static const char *TAG = "ed_radar";
 
 static ed_radar_raw_rx_cb_t s_raw_rx_cb = NULL;
-static void *s_raw_rx_user_ctx = NULL;
+static void *s_raw_rx_user_ctx = NULL;/**
+ * @brief Register raw UART data receive callback
+ * @param cb Callback function
+ * @param user_ctx User context pointer
+ */
+
 
 void ed_radar_register_raw_rx_callback(ed_radar_raw_rx_cb_t cb, void *user_ctx)
 {
@@ -37,7 +48,12 @@ static ed_sws_t* sws_radar;
  * @param state true=使能, false=禁用
  * @return ED_OK成功，其他失败
  * 
+ *//**
+ * @brief Enable or disable radar power/hardware
+ * @param state true to enable, false to disable
+ * @return ED_OK on success, others on failure
  */
+
 ed_err_t ed_radar_enable(bool state)
 {
     ed_err_t ret = ED_OK;
@@ -50,7 +66,13 @@ ed_err_t ed_radar_enable(bool state)
  * @param len 数据长度
  * @return ED_OK成功，其他失败
  * * 该函数用于通过UART或软串口发送数据帧到雷达模块。
+ *//**
+ * @brief Send raw data to radar via serial
+ * @param frame Pointer to data buffer
+ * @param len Length of data to send
+ * @return ED_OK on success, others on failure
  */
+
 ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
 {
     
@@ -87,7 +109,13 @@ ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
  * @param len 数据长度
  * @return ED_OK成功，其他失败
  * 
+ *//**
+ * @brief Receive data from radar via serial
+ * @param data Buffer to store received data
+ * @param len Maximum length to receive
+ * @return Number of bytes received or ED_FAIL
  */
+
 int ed_radar_receive_data(uint8_t *data, uint16_t len)
 {
     if (data == NULL)
@@ -140,8 +168,119 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
  * @return ED_OK成功，其他失败
  * * 该函数用于初始化雷达模块，包括配置GPIO引脚、设置UART参数等。
  * 
+ *//**
+ * @file ed_radar_protocol_protocol.h
+ * @brief EDQ152雷达通信协议头文件
+ * @version 2.0
+ * @date 2025-07-03
+ * 
+ * 基于ESP32的EDQ152成品通用协议V2.0实现
  */
-void* ed_radar_creat(uint32_t module)
+
+#pragma once
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "freertos/timers.h"
+#include "freertos/semphr.h"
+#include "driver/uart.h"
+#include "driver/gpio.h"
+#include "esp_log.h"
+#include "esp_err.h"
+#include "ed_common.h"
+
+
+#define ED_RADAR_USE_SOFT_SERIAL              CONFIG_RADAR_USE_SOFT_SERIAL
+
+/* 雷达模组型号定义 */
+#ifndef ED_RADAR_DEVICE
+#define ED_RADAR_DEVICE_UNKNOW                0
+#define ED_RADAR_DEVICE_EDQ152                1
+#define ED_RADAR_DEVICE_EDQ152_LP             2
+#define ED_RADAR_DEVICE_EDV163                3
+#define ED_RADAR_DEVICE_EDV163_ASCII          4
+#define ED_RADAR_DEVICE_EDV11P                5
+#define ED_RADAR_DEVICE                       CONFIG_RADAR_DEVICE
+#endif
+
+/* 串口引脚定义 */
+#define ED_RADAR_PIN_TX                       CONFIG_RADAR_PIN_TX
+#define ED_RADAR_PIN_RX                       CONFIG_RADAR_PIN_RX
+#define ED_RADAR_PIN_EN                       CONFIG_RADAR_PIN_EN
+#define ED_RADAR_UART_BAUDRATE                CONFIG_RADAR_UART_BAUDRATE
+#define ED_RADAR_UART_BUFFER_SIZE             CONFIG_RADAR_UART_BUFFER_SIZE
+
+/* 使用软串口或硬串口时的定义 */
+#if (ED_RADAR_USE_SOFT_SERIAL == 0)
+#include "driver/uart.h"
+#define ED_RADAR_UART_NUM                     CONFIG_RADAR_UART_NUM
+
+#elif (ED_RADAR_USE_SOFT_SERIAL == 1)
+#include "ed_software_serial.h"
+
+#endif
+
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+#include "radar/edq152.h"
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
+#include "radar/edq152_lp.h"
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+#include "radar/edv163.h"
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163_ASCII)
+#include "radar/edv163_ascii.h"
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+#include "radar/edv11p.h"
+
+#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_UNKNOW)
+#error "未定义的雷达设备类型，请检查ED_RADAR_DEVICE设置"
+#endif
+
+/* 统一的探测范围抽象结构体 */
+typedef struct {
+    int16_t x_min;
+    int16_t x_max;
+    int16_t y_min;
+    int16_t y_max;
+} ed_radar_rect_t;
+
+typedef struct {
+    ed_radar_rect_t motion;    /**< 运动检测范围 / 或作为通用检测范围如果无区分 */
+    ed_radar_rect_t presence;  /**< 存在检测范围 */
+} ed_radar_detect_range_t;
+
+/* 统一的区域设置抽象结构体 */
+typedef struct {
+    uint8_t id;
+    int16_t x_min;
+    int16_t x_max;
+    int16_t y_min;
+    int16_t y_max;
+    int16_t z_min;
+    int16_t z_max;
+} ed_radar_area_t;
+
+/* 统一对象定义声明 */
+typedef struct ed_radar_obj_s ed_radar_obj_t;
+
+
+/**
+ * @brief Initialize radar instance based on module type
+ * @param module Radar module type (e.g., ED_RADAR_DEVICE_EDQ152)
+ * @return Pointer to created radar object, NULL on failure
+ */
+
+ed_radar_obj_t* ed_radar_creat(uint32_t module)
 {
     ed_err_t ret = ED_OK;
     gpio_config_t io_conf = {
@@ -195,25 +334,573 @@ void* ed_radar_creat(uint32_t module)
     }
     #endif
 
+    ed_radar_obj_t *obj = (ed_radar_obj_t *)calloc(1, sizeof(ed_radar_obj_t));
+    if (!obj) return NULL;
+    obj->type = module;
+
     switch(module)
     {
         case ED_RADAR_DEVICE_EDQ152:
         #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
-            return edq152_init();
+            obj->ctx = edq152_init();
+            return obj;
+        #else
+            break;
         #endif
         case ED_RADAR_DEVICE_EDQ152_LP:
         #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
-            return edq152_lp_init(NULL);
+            obj->ctx = edq152_lp_init(NULL);
+            return obj;
+        #else
+            break;
         #endif
         case ED_RADAR_DEVICE_EDV163:
         #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
-            return edv163_init();
+            obj->ctx = edv163_init();
+            return obj;
+        #else
+            break;
         #endif
         case ED_RADAR_DEVICE_EDV163_ASCII:
-            return edv163_ascii_init();
+        #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163_ASCII)
+            obj->ctx = edv163_ascii_init();
+            return obj;
+        #else
+            break;
+        #endif
+        case ED_RADAR_DEVICE_EDV11P:
+        #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+            obj->ctx = edv11p_init();
+            return obj;
+        #else
+            break;
+        #endif
         case ED_RADAR_DEVICE_UNKNOW:
         default:
-            ED_LOGE(TAG, "Unknow radar device type, please check ED_RADAR_DEVICE setting");
-            return NULL;
+            break;
+    }
+    
+    ED_LOGE(TAG, "Unknow radar device type, or device not enabled in Kconfig");
+    free(obj);
+    return NULL;
+}
+ed_err_t ed_radar_data_handle(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_data_handle((edq152_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
+        case ED_RADAR_DEVICE_EDQ152_LP: return edq152_lp_data_handle((edq152_lp_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_data_handle((edv163_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_data_handle((edv11p_t*)obj->ctx);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_data_handle not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Request module information (version, id, etc.)
+ * @param obj Pointer to radar object
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_get_module_info(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_get_module_info((edq152_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_get_module_info((edv163_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_module_info((edv11p_t*)obj->ctx);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_module_info not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Reset radar to factory defaults
+ * @param obj Pointer to radar object
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_factory_reset(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_factory_reset((edq152_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_factory_reset((edv163_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_factory_reset((edv11p_t*)obj->ctx);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_factory_reset not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set radar work mode
+ * @param obj Pointer to radar object
+ * @param mode Target work mode
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_work_mode(ed_radar_obj_t *obj, uint8_t mode)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_work_mode((edv11p_t*)obj->ctx, (edv11p_work_mode_t)mode);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_work_mode not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set radar installation height (Z-axis)
+ * @param obj Pointer to radar object
+ * @param mm Height in millimeters
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_install_height(ed_radar_obj_t *obj, uint16_t mm)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_set_install_height((edv163_t*)obj->ctx, mm);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_install_height((edv11p_t*)obj->ctx, mm);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_install_height not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set radar detection height range
+ * @param obj Pointer to radar object
+ * @param min_mm Minimum detection height in mm
+ * @param max_mm Maximum detection height in mm
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_detect_height(ed_radar_obj_t *obj, uint16_t min_mm, uint16_t max_mm)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_set_detect_height((edv163_t*)obj->ctx, min_mm, max_mm);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_detect_height((edv11p_t*)obj->ctx, min_mm, max_mm);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_detect_height not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set radar detection spatial range
+ * @param obj Pointer to radar object
+ * @param range Pointer to detection range structure (XYZ boundaries)
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_detect_range(ed_radar_obj_t *obj, ed_radar_detect_range_t *range)
+{
+    if (!obj || !obj->ctx || !range) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: {
+            edv163_detect_range_t r = {
+                .motion_x_min = range->motion.x_min,
+                .motion_x_max = range->motion.x_max,
+                .motion_y_min = range->motion.y_min,
+                .motion_y_max = range->motion.y_max,
+                .presence_x_min = range->presence.x_min,
+                .presence_x_max = range->presence.x_max,
+                .presence_y_min = range->presence.y_min,
+                .presence_y_max = range->presence.y_max
+            };
+            return edv163_set_detect_range((edv163_t*)obj->ctx, r);
+        }
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_detect_range_t r = {
+                .x_min = range->motion.x_min,
+                .x_max = range->motion.x_max,
+                .y_min = range->motion.y_min,
+                .y_max = range->motion.y_max
+            };
+            return edv11p_set_detect_range((edv11p_t*)obj->ctx, r);
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_detect_range not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set multiple shield (ignore) areas
+ * @param obj Pointer to radar object
+ * @param count Number of areas
+ * @param areas Pointer to array of area structures
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_shield_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_area_t *areas)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: {
+            edv163_shield_area_t r_areas[10];
+            for (int i = 0; i < count && i < 10; i++) {
+                r_areas[i].id = areas[i].id;
+                r_areas[i].x_min = areas[i].x_min;
+                r_areas[i].x_max = areas[i].x_max;
+                r_areas[i].y_min = areas[i].y_min;
+                r_areas[i].y_max = areas[i].y_max;
+                r_areas[i].z_min = areas[i].z_min;
+                r_areas[i].z_max = areas[i].z_max;
+            }
+            return edv163_set_shield_areas((edv163_t*)obj->ctx, count, r_areas);
+        }
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_area_t r_areas[10];
+            for (int i = 0; i < count && i < 10; i++) {
+                r_areas[i].id = areas[i].id;
+                r_areas[i].x_min = areas[i].x_min;
+                r_areas[i].x_max = areas[i].x_max;
+                r_areas[i].y_min = areas[i].y_min;
+                r_areas[i].y_max = areas[i].y_max;
+                r_areas[i].min_height = areas[i].z_min; // map z_min to min_height
+                r_areas[i].max_height = areas[i].z_max; // map z_max to max_height
+            }
+            return edv11p_set_shield_areas((edv11p_t*)obj->ctx, count, r_areas);
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_shield_areas not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set multiple induction (focus) areas
+ * @param obj Pointer to radar object
+ * @param count Number of areas
+ * @param areas Pointer to array of area structures
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_induct_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_area_t *areas)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_area_t r_areas[10];
+            for (int i = 0; i < count && i < 10; i++) {
+                r_areas[i].id = areas[i].id;
+                r_areas[i].x_min = areas[i].x_min;
+                r_areas[i].x_max = areas[i].x_max;
+                r_areas[i].y_min = areas[i].y_min;
+                r_areas[i].y_max = areas[i].y_max;
+                r_areas[i].min_height = areas[i].z_min; 
+                r_areas[i].max_height = areas[i].z_max; 
+            }
+            return edv11p_set_induct_areas((edv11p_t*)obj->ctx, count, r_areas);
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_induct_areas not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set target missing detection delay time
+ * @param obj Pointer to radar object
+ * @param delay_seconds Delay time in seconds
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_detect_delay_time(ed_radar_obj_t *obj, uint16_t delay_seconds)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_set_detect_delay_time((edq152_t*)obj->ctx, delay_seconds);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_set_detect_delay_time((edv163_t*)obj->ctx, delay_seconds);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_target_missing_delay((edv11p_t*)obj->ctx, delay_seconds);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_detect_delay_time not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Trigger automatic height measurement
+ * @param obj Pointer to radar object
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_trigger_auto_measure_height(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_auto_measure_height((edv163_t*)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_work_mode((edv11p_t*)obj->ctx, EDV11P_PRO_MODE_AUTO_MEASURE);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_trigger_auto_measure_height not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set radar detection sensitivity
+ * @param obj Pointer to radar object
+ * @param motion Motion sensitivity (typically 0-100)
+ * @param presence Presence sensitivity (typically 0-100)
+ * @return ED_OK on success, others on failure
+ */
+
+ed_err_t ed_radar_set_sensitivity(ed_radar_obj_t *obj, uint8_t motion, uint8_t presence)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: {
+            uint8_t m_arr[4] = {motion, motion, motion, motion};
+            uint8_t p_arr[4] = {presence, presence, presence, presence};
+            ed_err_t ret = edq152_set_sensitivity_motion((edq152_t*)obj->ctx, 1, m_arr, 4);
+            if (ret == ED_OK) {
+                ret = edq152_set_sensitivity_presence((edq152_t*)obj->ctx, 1, p_arr, 4);
+            }
+            return ret;
+        }
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_sensitivity((edv11p_t*)obj->ctx, motion, presence);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_sensitivity not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Turn radar RF emission on or off
+ * @param obj Pointer to radar object
+ * @param onoff 1 means ON, 0 means OFF
+ * @return ED_OK on success, others on failure
+ */
+
+ed_err_t ed_radar_set_radar_onoff(ed_radar_obj_t *obj, uint8_t onoff)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_set_radar_onoff((edq152_t*)obj->ctx, onoff);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_set_radar_onoff((edv163_t*)obj->ctx, onoff);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_radar_onoff not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Enable or disable radar trigger
+ * @param obj Pointer to radar object
+ * @param enable 1 means Enable, 0 means Disable
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_trigger_enable(ed_radar_obj_t *obj, uint8_t enable)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_set_trigger_enable((edq152_t*)obj->ctx, enable);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_trigger_enable not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Force reporting no person
+ * @param obj Pointer to radar object
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_force_no_person(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_send_custom_frame_with_retry((edq152_t*)obj->ctx);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_force_no_person not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Switch presence detection feature
+ * @param obj Pointer to radar object
+ * @param enable 1 to enable presence, 0 to disable
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_presence_switch(ed_radar_obj_t *obj, uint8_t enable)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_presence_switch((edv11p_t*)obj->ctx, enable);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_presence_switch not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Set trigger mode (e.g. strong/weak mode)
+ * @param obj Pointer to radar object
+ * @param mode Mode type
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_trigger_mode(ed_radar_obj_t *obj, uint8_t mode)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+        case ED_RADAR_DEVICE_EDV163: return edv163_set_trigger_mode((edv163_t*)obj->ctx, mode);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_trigger_mode not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Toggle raw energy map output notification
+ * @param obj Pointer to radar object
+ * @param onoff 1 to turn on, 0 to turn off
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_set_energy_notify_onoff(ed_radar_obj_t *obj, uint8_t onoff)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_set_energy_notify_onoff((edq152_t*)obj->ctx, onoff);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_energy_notify_onoff not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Trigger background noise self-learning
+ * @param obj Pointer to radar object
+ * @param duration_seconds Duration in seconds to learn
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_enter_self_learning(ed_radar_obj_t *obj, uint16_t duration_seconds)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_enter_self_learning((edq152_t*)obj->ctx, duration_seconds);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_enter_self_learning not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Force exit from self-learning
+ * @param obj Pointer to radar object
+ * @param save 1 to save learned data, 0 to discard
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_exit_self_learning(ed_radar_obj_t *obj, uint8_t save)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_force_exit_self_learning((edq152_t*)obj->ctx, save);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_exit_self_learning not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Restore learned parameters
+ * @param obj Pointer to radar object
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_restore_self_learning(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_self_learning_reset((edq152_t*)obj->ctx, 1);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_restore_self_learning not supported for device %lu", obj->type);
+            return ED_FAIL;
+    }
+}/**
+ * @brief Get remaining time for self-learning
+ * @param obj Pointer to radar object
+ * @param remaining_seconds Pointer to store the remaining seconds
+ * @return ED_OK on success, others on failure
+ */
+
+
+ed_err_t ed_radar_get_self_learning_status(ed_radar_obj_t *obj, uint16_t *remaining_seconds)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152: return edq152_get_self_learning_time((edq152_t*)obj->ctx, remaining_seconds);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_self_learning_status not supported for device %lu", obj->type);
+            return ED_FAIL;
     }
 }

@@ -53,10 +53,6 @@ typedef enum {
     EDV163_PRO_TYPE_BAUDRATE              = 0x04, /**< 波特率 */
     EDV163_PRO_TYPE_DETECT_DELAY          = 0x11, /**< 检测延时 */
     EDV163_PRO_TYPE_LOCK_TIME             = 0x12, /**< 闭锁时间 */
-    EDV163_PRO_TYPE_CHANNEL_COUNT         = 0x13, /**< 检测通道数量 */
-    EDV163_PRO_TYPE_CHANNEL_RANGE         = 0x14, /**< 检测通道范围 */
-    EDV163_PRO_TYPE_MOTION_THRESHOLD      = 0x15, /**< 运动阈值 */
-    EDV163_PRO_TYPE_PRESENCE_THRESHOLD    = 0x16, /**< 存在阈值 */
     EDV163_PRO_TYPE_REPORT_FREQ           = 0x17, /**< 状态上报频率 */
     EDV163_PRO_TYPE_WORK_MODE             = 0x18, /**< 设置雷达工作模式 */
     EDV163_PRO_TYPE_RADAR_FREQ            = 0x19, /**< 雷达频率 */
@@ -64,9 +60,13 @@ typedef enum {
     EDV163_PRO_TYPE_TRIGGE_ENABLE         = 0x1B, /**< 触发使能 */
     EDV163_PRO_TYPE_PRESENCE_DETECT_TIME  = 0x1C, /**< 无人后持续存在检测时间 */
     EDV163_PRO_TYPE_FORCE_NO_PERSON_30MIN = 0x1D, /**< 30min强制进入无人功能开/关 */
-    EDV163_PRO_TYPE_DEBUG_MODE            = 0x1E, /**< 调试模式 */
     EDV163_PRO_TYPE_FACTORY_RESET         = 0x1F, /**< 出厂设置状态 */
-    EDV163_PRO_TYPE_DEBUG_DATA            = 0x80, /**< 调试数据输出 */
+    EDV163_PRO_TYPE_TRIGGER_MODE          = 0x24, /**< 触发模式 */
+    EDV163_PRO_TYPE_INSTALL_HEIGHT        = 0x25, /**< 设置挂高 */
+    EDV163_PRO_TYPE_DETECT_HEIGHT         = 0x26, /**< 设置检测高度 */
+    EDV163_PRO_TYPE_DETECT_RANGE          = 0x27, /**< 检测范围 */
+    EDV163_PRO_TYPE_AUTO_MEASURE_HEIGHT   = 0x28, /**< 自动测高 */
+    EDV163_PRO_TYPE_SHIELD_AREA           = 0x29, /**< 屏蔽区设置 */
     EDV163_PRO_TYPE_REPORT_DATA           = 0x81  /**< 上报数据 */
 } edv163_type_t;
 
@@ -126,19 +126,6 @@ typedef struct {
     char firmware_version[6];  /**< 固件版本 "V2.0.0" */
 } __attribute__((packed)) edv163_module_info_t;
 
-/* 检测通道范围结构体 */
-typedef struct {
-    uint8_t  channel;           /**< 通道序号 1-4 */
-    uint16_t min_motion_dist;   /**< 最小运动检测距离 mm */
-    uint16_t max_motion_dist;   /**< 最大运动检测距离 mm */
-    int8_t   min_motion_angle;  /**< 最小运动检测角度 degree */
-    int8_t   max_motion_angle;  /**< 最大运动检测角度 degree */
-    uint16_t min_presence_dist; /**< 最小存在检测距离 mm */
-    uint16_t max_presence_dist; /**< 最大存在检测距离 mm */
-    int8_t   min_presence_angle; /**< 最小存在检测角度 degree */
-    int8_t   max_presence_angle; /**< 最大存在检测角度 degree */
-} __attribute__((packed)) edv163_channel_range_t;
-
 /* 通道状态数据结构体 */
 typedef struct {
     uint8_t  channel;           /**< 通道序号 */
@@ -153,14 +140,41 @@ typedef struct {
 typedef struct {
     uint8_t data_changed;       /**< 通道数据是否改变 */
     uint8_t channel_count;      /**< 通道个数 */
-    edv163_channel_data_t channels[40]; /**< 最多4个通道数据 */
-    uint8_t data_energy_flag;   /**< 能量值数据是否改变 */
-    uint8_t data_energy[80];    /**< 能量值数据 */
+    edv163_channel_data_t channels[40]; /**< 最多40个通道数据 */
 } __attribute__((packed)) edv163_data_t;
+
+/* 屏蔽区结构体 */
+typedef struct {
+    uint8_t id;
+    int16_t x_min;
+    int16_t x_max;
+    int16_t y_min;
+    int16_t y_max;
+    int16_t z_min;
+    int16_t z_max;
+} __attribute__((packed)) edv163_shield_area_t;
+
+/* 检测范围结构体 (0x27) */
+typedef struct {
+    int16_t motion_x_min;
+    int16_t motion_x_max;
+    int16_t motion_y_min;
+    int16_t motion_y_max;
+    int16_t presence_x_min;
+    int16_t presence_x_max;
+    int16_t presence_y_min;
+    int16_t presence_y_max;
+} __attribute__((packed)) edv163_detect_range_t;
+
+/* 检测高度结构体 (0x26) */
+typedef struct {
+    uint16_t min_height;
+    uint16_t max_height;
+} __attribute__((packed)) edv163_detect_height_t;
 
 /* 默认配置参数 */
 typedef struct {
-    float     install_height;        /**< 安装高度 */
+    uint16_t  install_height;        /**< 安装高度 mm (1200~5000) */
     uint8_t   is_connected;          /**< 是否已连接（1=已连接，0=未连接） */
     uint8_t   protocol_version;      /**< 协议版本号 */
     uint16_t  vendor_id;             /**< 厂商ID */
@@ -169,18 +183,18 @@ typedef struct {
     edv163_baudrate_t baudrate;      /**< 波特率配置 */
     uint16_t  detect_delay;          /**< 检测延时，单位：秒 */
     uint16_t  lock_time;             /**< 闭锁时间，单位：秒 */
-    uint8_t   channel_count;         /**< 检测通道数量 */
-    edv163_channel_range_t channel_ranges[4]; /**< 各通道检测参数（最多4通道） */
-    uint8_t   motion_threshold[40];  /**< 运动阈值数组（40点） */
-    uint8_t   presence_threshold[40];/**< 存在阈值数组（40点） */
     uint16_t  report_freq;           /**< 状态上报频率，单位：100ms */
     edv163_work_mode_t work_mode;    /**< 雷达工作模式 */
     uint8_t   radar_freq;            /**< 雷达频率（预留） */
     uint8_t   trigger_enable;        /**< 触发使能标志 */
     uint16_t  presence_detect_time;  /**< 无人后持续存在检测时间，单位：秒 */
     uint8_t   force_no_person_30min; /**< 30分钟无人强制进入无人功能开关 */
-    uint8_t   debug_mode;            /**< 调试模式/能量值上报开关 */
     uint8_t   factory_reset;         /**< 恢复出厂设置标志 */
+    uint8_t   trigger_mode;          /**< 触发模式 0-3 */
+    edv163_detect_height_t detect_height; /**< 空间检测高度 mm */
+    edv163_detect_range_t detect_range;   /**< 空间检测范围 mm */
+    uint8_t   shield_area_count;          /**< 屏蔽区个数 */
+    edv163_shield_area_t shield_areas[10];/**< 屏蔽区域配置 (最多10个) */
 } __attribute__((packed)) edv163_config_t;
 
 /* EDV163 雷达实例 */
@@ -203,12 +217,14 @@ ed_err_t  edv163_data_handle(edv163_t *self);
 uint8_t   edv163_get_delay_presence(edv163_t *self);
 ed_err_t  edv163_get_module_info(edv163_t *self);
 ed_err_t  edv163_set_detect_delay_time(edv163_t *self, uint16_t delay_seconds);
-ed_err_t  edv163_set_detect_distance(edv163_t *self, edv163_channel_range_t channel_data);
-ed_err_t  edv163_set_sensitivity_motion(edv163_t *self, uint8_t door, uint8_t *sensitivity, uint8_t channel_num);
-ed_err_t  edv163_set_sensitivity_presence(edv163_t *self, uint8_t door, uint8_t *sensitivity, uint8_t channel_num);
-ed_err_t  edv163_set_energy_notify_onoff(edv163_t *self, uint8_t onoff);
 ed_err_t  edv163_set_radar_onoff(edv163_t *self, uint8_t onoff);
 ed_err_t  edv163_factory_reset(edv163_t *self);
+ed_err_t  edv163_set_install_height(edv163_t *self, uint16_t mm);
+ed_err_t  edv163_set_detect_height(edv163_t *self, uint16_t min_mm, uint16_t max_mm);
+ed_err_t  edv163_set_detect_range(edv163_t *self, edv163_detect_range_t range);
+ed_err_t  edv163_set_shield_areas(edv163_t *self, uint8_t count, edv163_shield_area_t *areas);
+ed_err_t  edv163_auto_measure_height(edv163_t *self);
+ed_err_t  edv163_set_trigger_mode(edv163_t *self, uint8_t mode);
 
 #ifdef __cplusplus
 }
