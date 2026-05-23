@@ -856,3 +856,8 @@ ed_err_t ed_radar_get_self_learning_status(ed_radar_obj_t *obj, uint16_t *remain
             return ED_FAIL;
     }
 }
+
+void *ed_radar_get_ctx(ed_radar_obj_t *obj) {
+    if (!obj) return NULL;
+    return obj->ctx;
+}

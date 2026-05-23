@@ -1,3 +1,5 @@
+#include "ed_radar.h"
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
 #include "edv11p.h"
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
@@ -407,3 +409,5 @@ ed_err_t edv11p_set_presence_switch(edv11p_t *self, uint8_t enable)
     if (ret == ED_OK) self->config.presence_switch = buf[0];
     return ret;
 }
+
+#endif

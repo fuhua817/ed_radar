@@ -14,12 +14,18 @@ choice  CHOICE_RADAR_UART_NUM
         bool "UART0"
     config UART_NUM_1
         bool "UART1"
+    config UART_NUM_2
+        bool "UART2"
+    config UART_NUM_3
+        bool "UART3"
 endchoice
 
 config RADAR_UART_NUM
     int
     default 0 if UART_NUM_0
     default 1 if UART_NUM_1
+    default 2 if UART_NUM_2
+    default 3 if UART_NUM_3
 
 config RADAR_USE_SOFT_SERIAL
     int
@@ -71,6 +77,8 @@ choice CHOICE_ED_RADAR_TYPE
         bool "EDV163"
     config ED_RADAR_DEVICE_EDV163_ASCII
         bool "EDV163_ASCII"
+    config ED_RADAR_DEVICE_EDV11P
+        bool "EDV11P"
         
 endchoice
 
@@ -82,6 +90,7 @@ config RADAR_DEVICE
     default 2 if ED_RADAR_DEVICE_EDQ152_LP
     default 3 if ED_RADAR_DEVICE_EDV163
     default 4 if ED_RADAR_DEVICE_EDV163_ASCII
+    default 5 if ED_RADAR_DEVICE_EDV11P
 
 config RADAR_UART_BAUDRATE
     int "Radar UART baud rate"

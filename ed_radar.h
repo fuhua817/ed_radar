@@ -318,3 +318,6 @@ ed_err_t ed_radar_get_self_learning_status(ed_radar_obj_t *obj, uint16_t *remain
 #ifdef __cplusplus
 }
 #endif
+
+
+void *ed_radar_get_ctx(ed_radar_obj_t *obj);

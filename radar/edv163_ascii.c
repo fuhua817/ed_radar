@@ -1,3 +1,5 @@
+#include "ed_radar.h"
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163_ASCII)
 #include "radar/edv163_ascii.h"
 
 #include <stdio.h>
@@ -284,3 +286,5 @@ ed_err_t edv163_ascii_factory_reset(edv163_ascii_t *self)
     ED_LOGW(TAG, "EDV163_ASCII protocol does not support factory reset command");
     return ED_FAIL;
 }
+
+#endif

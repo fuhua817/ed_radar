@@ -1,4 +1,6 @@
 #include "ed_radar.h"
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+#include "ed_radar.h"
 #include "ed_common.h"
 #include "ed_log.h"
 
@@ -11,7 +13,7 @@
 
 static const char *TAG = "edv163";
 
-// EDV163 默认配置结构体（与 EDQ152 完全一致，仅 device_id 不同）
+// EDV163 默认配置结构体（�?EDQ152 完全一致，�?device_id 不同�?
 const edv163_t edv163_default_config = {
     .msg_id_counter = 0,
     .config = {
@@ -388,11 +390,6 @@ ed_err_t edv163_data_handle(edv163_t *self)
             }
             self->data.data_changed = 1;
         }
-    } else {
-                offset += snprintf(energy_str + offset, sizeof(energy_str) - offset, "%d ", self->data.data_energy[i]);
-            }
-            ED_LOGI(TAG, "Energy array: %s", energy_str);
-        }
     } else if (op == EDV163_PRO_OP_REPORT && cmd == EDV163_PRO_TYPE_FACTORY_RESET) {
         ED_LOGI(TAG, "Factory reset command acknowledged");
         self->ack_status = 1;
@@ -408,15 +405,6 @@ ed_err_t edv163_data_handle(edv163_t *self)
     }
 
     return ED_OK;
-}
-                                                            EDV163_PRO_RETRY_TIMES);
-    if (ret == ED_OK && resp_len >= 1) {
-        self->config.debug_mode = response[0];
-        ED_LOGD(TAG, "Set energy notify on/off successfully: %d", onoff);
-        return ED_OK;
-    }
-    ED_LOGE(TAG, "Failed to set energy notify on/off");
-    return ED_FAIL;
 }
 
 uint8_t edv163_get_delay_presence(edv163_t *self)
@@ -725,3 +713,5 @@ edv163_t *edv163_init(void)
 
     return self;
 }
+
+#endif
