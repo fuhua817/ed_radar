@@ -103,13 +103,38 @@ typedef struct {
 /* 统一对象定义声明 */
 typedef struct ed_radar_obj_s ed_radar_obj_t;
 
+/* =========================================================================
+ * Configuration structure
+ * ========================================================================= */
 
 /**
- * @brief Initialize radar instance based on module type
- * @param module Radar module type (e.g., ED_RADAR_DEVICE_EDQ152)
- * @return Pointer to created radar object, NULL on failure
+ * @brief Radar module configuration.
+ *
+ * All fields have corresponding Kconfig options (CONFIG_RADAR_*).
+ * Pass &ED_RADAR_CONFIG_DEFAULT to ed_radar_creat() for defaults.
  */
-ed_radar_obj_t* ed_radar_creat(uint32_t module);
+typedef struct {
+    uint32_t type;              /**< Radar type (::ED_RADAR_DEVICE_EDQ152, …).   */
+    uint8_t  use_soft_serial;   /**< 1 = software UART, 0 = hardware UART.      */
+    uint8_t  uart_num;          /**< Hardware UART peripheral number.           */
+    int      pin_tx;            /**< GPIO pin for UART TX.                      */
+    int      pin_rx;            /**< GPIO pin for UART RX.                      */
+    int      pin_en;            /**< GPIO pin for radar enable.                 */
+    int      pin_presence;      /**< GPIO pin for presence level input.         */
+    int      baudrate;          /**< UART baud rate.                            */
+    int      buffer_size;       /**< UART RX/TX buffer size in bytes.           */
+} ed_radar_config_t;
+
+/** @brief Default radar configuration (from Kconfig / sane defaults). */
+extern const ed_radar_config_t ED_RADAR_CONFIG_DEFAULT;
+
+/**
+ * @brief Initialize radar instance with the given configuration.
+ * @param config  Pointer to configuration; pass &ED_RADAR_CONFIG_DEFAULT
+ *                for default values derived from Kconfig.
+ * @return Pointer to created radar object, NULL on failure.
+ */
+ed_radar_obj_t *ed_radar_creat(const ed_radar_config_t *config);
 
 /**
  * @brief Enable or disable radar power/hardware
