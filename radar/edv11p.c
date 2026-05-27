@@ -1,6 +1,8 @@
 #include "ed_radar.h"
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
 #include "edv11p.h"
+#include "ed_log.h"
+#include "ed_log.h"
 #include <stdlib.h>
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -101,7 +103,7 @@ static ed_err_t edv11p_send_command_and_wait(edv11p_t *self, uint8_t op, uint8_t
     self->received_response = NULL;
     self->received_response_len = 0;
     
-    ed_err_t err = ed_radar_send(frame_buffer, packed_len);
+    ed_err_t err = ed_radar_send_data(frame_buffer, packed_len);
     if (err != ED_OK) {
         ED_LOGE(TAG, "UART TX FAILED");
         return err;
@@ -134,56 +136,120 @@ static ed_err_t edv11p_send_command_and_wait_several_time(edv11p_t *self, uint8_
 ed_err_t edv11p_data_handle(edv11p_t *self)
 {
     if (self == NULL) return ED_FAIL;
-    uint8_t *frame_buffer;
-    uint16_t total_len;
-    
-    ed_err_t ret = ed_radar_receive(&frame_buffer, &total_len);
-    if (ret != ED_OK || total_len < EDV11P_PRO_MIN_FRAME_LEN) {
-        return ED_FAIL;
-    }
-    
-    if (frame_buffer[0] != EDV11P_PRO_FRAME_HEADER_1 || frame_buffer[1] != EDV11P_PRO_FRAME_HEADER_2) {
-        return ED_FAIL;
-    }
-    
-    uint16_t frame_total_len = (frame_buffer[2] << 8) | frame_buffer[3];
-    if (frame_total_len != total_len) {
-        ED_LOGW(TAG, "Length mismatch: header=%d, actual=%d", frame_total_len, total_len);
-        return ED_FAIL;
-    }
-    
-    uint8_t calc_cs = edv11p_calculate_checksum(frame_buffer, total_len - 1);
-    if (calc_cs != frame_buffer[total_len - 1]) {
-        ED_LOGE(TAG, "Checksum mismatch! calc: 0x%02X, get: 0x%02X", calc_cs, frame_buffer[total_len - 1]);
-        return ED_FAIL;
-    }
-    
-    uint16_t msg_id = (frame_buffer[4] << 8) | frame_buffer[5];
-    uint8_t op = frame_buffer[6];
-    uint8_t type = frame_buffer[7];
-    uint16_t tlv_len = (frame_buffer[8] << 8) | frame_buffer[9];
-    uint8_t *value = &frame_buffer[10];
-    
-    if (op == EDV11P_PRO_OP_ACK || op == EDV11P_PRO_OP_REPORT) {
-        if (msg_id == self->expected_msg_id) {
-            self->ack_status = 1;
-            if (self->response_buffer != NULL) {
-                free(self->response_buffer);
-                self->response_buffer = NULL;
-            }
-            if (tlv_len > 0) {
-                self->response_buffer = (uint8_t *)malloc(tlv_len);
-                if (self->response_buffer != NULL) {
-                    memcpy(self->response_buffer, value, tlv_len);
-                    self->received_response = self->response_buffer;
-                    self->received_response_len = tlv_len;
-                }
-            } else {
-                self->received_response = NULL;
-                self->received_response_len = 0;
+    uint8_t  frame_buffer[EDV11P_PRO_MAX_FRAME_LEN];
+    uint16_t counter  = 0;
+    uint16_t total_len = 0;
+    uint16_t rev_len   = 0;
+    uint16_t index     = 0;
+
+    /* ---- 1. 搜索帧头 0x45 0x44 ---- */
+    while (1) {
+        rev_len = ed_radar_receive_data(&frame_buffer[0], 1);
+        if (rev_len > 0 && frame_buffer[0] == EDV11P_PRO_FRAME_HEADER_1) {
+            rev_len = ed_radar_receive_data(&frame_buffer[1], 1);
+            if (frame_buffer[1] == EDV11P_PRO_FRAME_HEADER_2) {
+                break;
             }
         }
-    } else if (op == EDV11P_PRO_OP_STATUS) {
+        if (rev_len <= 0) {
+            vTaskDelay(pdMS_TO_TICKS(1));
+        }
+    }
+    index += 2;
+
+    /* ---- 2. 读取帧长度 (2 bytes) ---- */
+    rev_len = ed_radar_receive_data(&frame_buffer[index], 2);
+    while (rev_len < 2) {
+        uint8_t temp[2];
+        uint16_t temp_len = ed_radar_receive_data(temp, 2 - rev_len);
+        counter = 0;
+        if (temp_len <= 0) {
+            counter++;
+            if (counter > 10) {
+                ED_LOGE(TAG, "Timeout reading frame length");
+                return ED_FAIL;
+            }
+            vTaskDelay(pdMS_TO_TICKS(1));
+            continue;
+        }
+        memcpy(&frame_buffer[index] + rev_len, temp, temp_len);
+        rev_len += temp_len;
+    }
+    total_len = (frame_buffer[index] << 8) | frame_buffer[index + 1];
+    index += 2;
+
+    if (total_len < EDV11P_PRO_MIN_FRAME_LEN || total_len > EDV11P_PRO_MAX_FRAME_LEN) {
+        ED_LOGE(TAG, "Invalid frame length: %d", total_len);
+        return ED_FAIL;
+    }
+
+    /* ---- 3. 读取剩余数据 (total_len - 4, 因为帧头4字节已读) ---- */
+    uint16_t remaining = total_len - 4;
+    rev_len = ed_radar_receive_data(&frame_buffer[index], remaining);
+    while (rev_len < remaining) {
+        uint8_t temp[EDV11P_PRO_MAX_FRAME_LEN];
+        uint16_t temp_len = ed_radar_receive_data(temp, remaining - rev_len);
+        counter = 0;
+        if (temp_len <= 0) {
+            counter++;
+            if (counter > 10) {
+                ED_LOGE(TAG, "Timeout reading frame payload");
+                return ED_FAIL;
+            }
+            vTaskDelay(pdMS_TO_TICKS(1));
+            continue;
+        }
+        memcpy(&frame_buffer[index] + rev_len, temp, temp_len);
+        rev_len += temp_len;
+    }
+
+    /* ---- 4. 校验 ---- */
+    uint16_t frame_data_len = total_len - 1; /* 不含CS */
+    uint8_t  calc_cs = edv11p_calculate_checksum(frame_buffer, frame_data_len);
+    uint8_t  recv_cs = frame_buffer[frame_data_len];
+    if (calc_cs != recv_cs) {
+        ED_LOGE(TAG, "Checksum mismatch: calc=0x%02X recv=0x%02X", calc_cs, recv_cs);
+        return ED_FAIL;
+    }
+
+    /* 整帧 HEX 打印 */
+    {
+        static char _hex[256];
+        int _max = (total_len > 80) ? 80 : total_len;
+        for (int i = 0; i < _max; i++) snprintf(_hex + i*3, 4, "%02X ", frame_buffer[i]);
+        if (total_len > 80) snprintf(_hex + 80*3, 8, "...");
+        ED_LOGI(TAG, "RX frame[%d]: %s", total_len, _hex);
+    }
+
+    /* ---- 5. 解析字段 ---- */
+    uint16_t msg_id  = (frame_buffer[4] << 8) | frame_buffer[5];
+    uint8_t  op      = frame_buffer[6];
+    uint8_t  type    = frame_buffer[7];
+    uint16_t tlv_len = (frame_buffer[8] << 8) | frame_buffer[9];
+    uint8_t *value   = &frame_buffer[10];
+    
+    /* 匹配待响应命令 (MSGID 一致则视为 ACK, 含 STATUS 回复) */
+    if (msg_id == self->expected_msg_id && self->expected_msg_id != 0) {
+        self->ack_status = 1;
+        if (self->response_buffer != NULL) {
+            free(self->response_buffer);
+            self->response_buffer = NULL;
+        }
+        if (tlv_len > 0) {
+            self->response_buffer = (uint8_t *)malloc(tlv_len);
+            if (self->response_buffer != NULL) {
+                memcpy(self->response_buffer, value, tlv_len);
+                self->received_response = self->response_buffer;
+                self->received_response_len = tlv_len;
+            }
+        } else {
+            self->received_response = NULL;
+            self->received_response_len = 0;
+        }
+    }
+
+    /* 处理主动状态上报 */
+    if (op == EDV11P_PRO_OP_STATUS) {
         if (type == EDV11P_PRO_TYPE_REPORT_TARGET) {
             int idx = 0;
             self->data.area_count = 0;
@@ -201,9 +267,9 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                     int16_t tz = (int16_t)((value[idx] << 8) | value[idx+1]); idx += 2;
                     if (t < 10) {
                         area->targets[t].target_id = tid;
-                        area->targets[t].x = tx * 10;
-                        area->targets[t].y = ty * 10;
-                        area->targets[t].z = tz * 10;
+                        area->targets[t].x = ED_RADAR_PROTO_TO_MM(tx);
+                        area->targets[t].y = ED_RADAR_PROTO_TO_MM(ty);
+                        area->targets[t].z = ED_RADAR_PROTO_TO_MM(tz);
                     }
                 }
                 self->data.area_count++;
@@ -257,10 +323,10 @@ ed_err_t edv11p_set_work_mode(edv11p_t *self, edv11p_work_mode_t mode)
 
 ed_err_t edv11p_set_install_height(edv11p_t *self, uint16_t mm)
 {
-    uint16_t cm = mm / 10;
+    uint16_t proto_val = ED_RADAR_MM_TO_PROTO(mm);
     uint8_t frame_buffer[2];
-    frame_buffer[0] = (cm >> 8) & 0xFF;
-    frame_buffer[1] = cm & 0xFF;
+    frame_buffer[0] = (proto_val >> 8) & 0xFF;
+    frame_buffer[1] = proto_val & 0xFF;
     uint8_t *response;
     uint16_t resp_len;
     ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET, EDV11P_PRO_TYPE_INSTALL_HEIGHT, frame_buffer, 2, &response, &resp_len, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
@@ -270,13 +336,13 @@ ed_err_t edv11p_set_install_height(edv11p_t *self, uint16_t mm)
 
 ed_err_t edv11p_set_detect_height(edv11p_t *self, uint16_t min_mm, uint16_t max_mm)
 {
-    uint16_t min_cm = min_mm / 10;
-    uint16_t max_cm = max_mm / 10;
+    uint16_t min_proto = ED_RADAR_MM_TO_PROTO(min_mm);
+    uint16_t max_proto = ED_RADAR_MM_TO_PROTO(max_mm);
     uint8_t frame_buffer[4];
-    frame_buffer[0] = (min_cm >> 8) & 0xFF;
-    frame_buffer[1] = min_cm & 0xFF;
-    frame_buffer[2] = (max_cm >> 8) & 0xFF;
-    frame_buffer[3] = max_cm & 0xFF;
+    frame_buffer[0] = (min_proto >> 8) & 0xFF;
+    frame_buffer[1] = min_proto & 0xFF;
+    frame_buffer[2] = (max_proto >> 8) & 0xFF;
+    frame_buffer[3] = max_proto & 0xFF;
     uint8_t *response;
     uint16_t resp_len;
     ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET, EDV11P_PRO_TYPE_DETECT_HEIGHT, frame_buffer, 4, &response, &resp_len, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
@@ -289,10 +355,10 @@ ed_err_t edv11p_set_detect_height(edv11p_t *self, uint16_t min_mm, uint16_t max_
 
 ed_err_t edv11p_set_detect_range(edv11p_t *self, edv11p_detect_range_t range)
 {
-    int16_t xmin = range.x_min / 10;
-    int16_t xmax = range.x_max / 10;
-    int16_t ymin = range.y_min / 10;
-    int16_t ymax = range.y_max / 10;
+    int16_t xmin = ED_RADAR_MM_TO_PROTO(range.x_min);
+    int16_t xmax = ED_RADAR_MM_TO_PROTO(range.x_max);
+    int16_t ymin = ED_RADAR_MM_TO_PROTO(range.y_min);
+    int16_t ymax = ED_RADAR_MM_TO_PROTO(range.y_max);
     uint8_t frame_buffer[8];
     frame_buffer[0] = (xmin >> 8) & 0xFF;
     frame_buffer[1] = xmin & 0xFF;

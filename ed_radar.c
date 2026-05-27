@@ -113,9 +113,12 @@ ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
         return ED_FAIL;
     }
     // 打印发送的帧数据
-    for (int i = 0; i < len; i++)
     {
-        ED_LOGD(TAG, "sending %02X", frame[i]);
+        static char _hex[256];
+        int _max = (len > 80) ? 80 : len;
+        for (int i = 0; i < _max; i++) snprintf(_hex + i*3, 4, "%02X ", frame[i]);
+        if (len > 80) snprintf(_hex + 80*3, 8, "...");
+        ED_LOGI(TAG, "TX[%d]: %s", len, _hex);
     }
 #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
     // 使用软串口发送数据
@@ -162,10 +165,6 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     {
         ED_LOGE(TAG, "Failed to read data from radar module");
         return 0;
-    }
-    for(int i = 0; i < rev_len; i++)
-    {
-        ED_LOGD(TAG, "Received data: %02X", data[i]);
     }
 
     if (s_raw_rx_cb != NULL && rev_len > 0) {
@@ -236,7 +235,11 @@ ed_radar_obj_t *ed_radar_creat(const ed_radar_config_t *config)
         .parity = UART_PARITY_DISABLE,
         .stop_bits = UART_STOP_BITS_1,
         .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
+#if defined(CONFIG_IDF_TARGET_ESP32C6)
+        .source_clk = (config->uart_num >= 2) ? LP_UART_SCLK_LP_FAST : UART_SCLK_DEFAULT,
+#else
         .source_clk = UART_SCLK_DEFAULT,
+#endif
     };
     ret = uart_driver_install(config->uart_num, config->buffer_size, config->buffer_size, 0, NULL, 0);
     if (ret != ED_OK)
@@ -308,6 +311,7 @@ ed_radar_obj_t *ed_radar_creat(const ed_radar_config_t *config)
         #endif
         case ED_RADAR_DEVICE_UNKNOW:
         default:
+            ED_LOGE(TAG, "Radar device type is set to UNKNOW, cannot create radar object");
             break;
     }
     
@@ -887,4 +891,17 @@ ed_err_t ed_radar_get_self_learning_status(ed_radar_obj_t *obj, uint16_t *remain
 void *ed_radar_get_ctx(ed_radar_obj_t *obj) {
     if (!obj) return NULL;
     return obj->ctx;
+}
+
+uint8_t ed_radar_get_presence(ed_radar_obj_t *obj)
+{
+    if (!obj || !obj->ctx) return 0;
+    switch (obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
+        case ED_RADAR_DEVICE_EDQ152:
+            return edq152_get_delay_presence((edq152_t *)obj->ctx);
+#endif
+        default:
+            return 0;
+    }
 }

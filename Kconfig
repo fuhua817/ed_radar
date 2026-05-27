@@ -1,5 +1,14 @@
 menu "ED_RADAR Config"
 
+    config ED_RADAR_ENABLE
+        bool "Enable Radar Module"
+        default y
+        help
+            Enable radar module functionality. When disabled, all radar
+            related config will be hidden and app_radar will not be compiled.
+
+    if ED_RADAR_ENABLE
+
 config RADAR_SOFT_SERIAL_ENABLE
     bool "Use software UART to communicate with radar"
     default n
@@ -94,9 +103,11 @@ config RADAR_DEVICE
 
 config RADAR_UART_BAUDRATE
     int "Radar UART baud rate"
-    default 256000
+    default 921600
     help
-        Set radar UART baud rate
+        Set radar UART baud rate.
+        EDV11P default: 921600
+        EDQ152 default: 256000
 
 config RADAR_UART_BUFFER_SIZE
     int "Radar UART buffer size"
@@ -104,5 +115,25 @@ config RADAR_UART_BUFFER_SIZE
     help
         Set radar UART buffer size
 
+    choice ED_RADAR_PROTO_UNIT
+        prompt "Protocol distance unit"
+        default ED_RADAR_PROTO_UNIT_CM
+        help
+            Select the distance unit used by the radar protocol.
+            CM:  protocol sends/receives cm, app layer converts to mm.
+            MM:  protocol sends/receives mm, no conversion needed.
+
+        config ED_RADAR_PROTO_UNIT_CM
+            bool "cm (radar protocol uses cm)"
+        config ED_RADAR_PROTO_UNIT_MM
+            bool "mm (radar protocol uses mm)"
+    endchoice
+
+    config ED_RADAR_PROTO_UNIT_IS_CM
+        bool
+        default y if ED_RADAR_PROTO_UNIT_CM
+        default n if ED_RADAR_PROTO_UNIT_MM
+
+    endif # ED_RADAR_ENABLE
 
 endmenu

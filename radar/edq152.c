@@ -516,7 +516,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
     while(1)
     {
         rev_len = ed_radar_receive_data(&frame_buffer[0], 1);
-        if(frame_buffer[0] == EDQ152_PRO_FRAME_HEADER_1)
+        if(rev_len > 0 && frame_buffer[0] == EDQ152_PRO_FRAME_HEADER_1)
         {
             rev_len = ed_radar_receive_data(&frame_buffer[1], 1);
             if(frame_buffer[1] == EDQ152_PRO_FRAME_HEADER_2)

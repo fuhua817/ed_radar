@@ -57,6 +57,20 @@ extern "C" {
 
 #endif
 
+/* --------------------------------------------------------------------------
+ * 协议层单位转换 (Kconfig: ED_RADAR_PROTO_UNIT)
+ * 协议层统一用宏转换，app/事件层始终为 mm
+ * -------------------------------------------------------------------------- */
+#ifdef CONFIG_ED_RADAR_PROTO_UNIT_IS_CM
+    /* 雷达协议用 cm → app 用 mm: 协议值 * 10 = mm, app mm / 10 = 协议 cm */
+    #define ED_RADAR_PROTO_TO_MM(cm_val)   ((int32_t)(cm_val) * 10)
+    #define ED_RADAR_MM_TO_PROTO(mm_val)   ((int32_t)(mm_val) / 10)
+#else
+    /* 雷达协议用 mm → app 用 mm: 无需转换 */
+    #define ED_RADAR_PROTO_TO_MM(val)       ((int32_t)(val))
+    #define ED_RADAR_MM_TO_PROTO(val)       ((int32_t)(val))
+#endif
+
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
 #include "radar/edq152.h"
 
@@ -339,6 +353,13 @@ ed_err_t ed_radar_restore_self_learning(ed_radar_obj_t *obj);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_get_self_learning_status(ed_radar_obj_t *obj, uint16_t *remaining_seconds);
+
+/**
+ * @brief Get the delayed presence status from the radar
+ * @param obj Pointer to radar object
+ * @return 1 = person present, 0 = no person
+ */
+uint8_t ed_radar_get_presence(ed_radar_obj_t *obj);
 
 #ifdef __cplusplus
 }
