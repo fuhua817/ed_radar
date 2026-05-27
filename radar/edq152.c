@@ -516,7 +516,7 @@ ed_err_t edq152_data_handle(edq152_t* self)
     while(1)
     {
         rev_len = ed_radar_receive_data(&frame_buffer[0], 1);
-        if(frame_buffer[0] == EDQ152_PRO_FRAME_HEADER_1)
+        if(rev_len > 0 && frame_buffer[0] == EDQ152_PRO_FRAME_HEADER_1)
         {
             rev_len = ed_radar_receive_data(&frame_buffer[1], 1);
             if(frame_buffer[1] == EDQ152_PRO_FRAME_HEADER_2)
@@ -1225,7 +1225,7 @@ edq152_t* edq152_init(void)
     
     return self;
 }
-#endif
+
 
 /**
  * @brief 发送强制无人数据帧（主机发送，op=0xA1，cmd=0x1A），
@@ -1582,3 +1582,5 @@ ed_err_t edq152_get_self_radar_threshold_presence(edq152_t* self, uint8_t* radar
     }
     return ED_FAIL;
 }
+
+#endif

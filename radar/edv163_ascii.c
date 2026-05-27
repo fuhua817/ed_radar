@@ -1,3 +1,5 @@
+#include "ed_radar.h"
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163_ASCII)
 #include "radar/edv163_ascii.h"
 
 #include <stdio.h>
@@ -165,7 +167,7 @@ ed_err_t edv163_ascii_set_detect_distance(edv163_ascii_t *self, uint16_t distanc
         return ED_ERR_INVALID_ARG;
     }
 
-    uint16_t rg_cm = clamp_u16((uint16_t)(distance_mm / 10), EDV163_ASCII_RG_MIN_CM, EDV163_ASCII_RG_MAX_CM);
+    uint16_t rg_cm = clamp_u16((uint16_t)ED_RADAR_MM_TO_PROTO(distance_mm), EDV163_ASCII_RG_MIN_CM, EDV163_ASCII_RG_MAX_CM);
 
     if (xSemaphoreTake(self->mutex, pdMS_TO_TICKS(100)) != pdTRUE) {
         return ED_ERR_INVALID_STATE;
@@ -245,7 +247,7 @@ ed_err_t edv163_ascii_set_detect_distance_compat(edv163_ascii_t *self, edv163_as
 {
     uint16_t max_dist_mm = max_u16(channel_data.max_motion_dist, channel_data.max_presence_dist);
     if (max_dist_mm == 0) {
-        max_dist_mm = EDV163_ASCII_RG_MIN_CM * 10;
+        max_dist_mm = ED_RADAR_PROTO_TO_MM(EDV163_ASCII_RG_MIN_CM);
     }
     return edv163_ascii_set_detect_distance(self, max_dist_mm);
 }
@@ -284,3 +286,5 @@ ed_err_t edv163_ascii_factory_reset(edv163_ascii_t *self)
     ED_LOGW(TAG, "EDV163_ASCII protocol does not support factory reset command");
     return ED_FAIL;
 }
+
+#endif

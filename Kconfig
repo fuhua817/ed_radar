@@ -1,5 +1,14 @@
 menu "ED_RADAR Config"
 
+    config ED_RADAR_ENABLE
+        bool "Enable Radar Module"
+        default y
+        help
+            Enable radar module functionality. When disabled, all radar
+            related config will be hidden and app_radar will not be compiled.
+
+    if ED_RADAR_ENABLE
+
 config RADAR_SOFT_SERIAL_ENABLE
     bool "Use software UART to communicate with radar"
     default n
@@ -14,12 +23,18 @@ choice  CHOICE_RADAR_UART_NUM
         bool "UART0"
     config UART_NUM_1
         bool "UART1"
+    config UART_NUM_2
+        bool "UART2"
+    config UART_NUM_3
+        bool "UART3"
 endchoice
 
 config RADAR_UART_NUM
     int
     default 0 if UART_NUM_0
     default 1 if UART_NUM_1
+    default 2 if UART_NUM_2
+    default 3 if UART_NUM_3
 
 config RADAR_USE_SOFT_SERIAL
     int
@@ -71,6 +86,8 @@ choice CHOICE_ED_RADAR_TYPE
         bool "EDV163"
     config ED_RADAR_DEVICE_EDV163_ASCII
         bool "EDV163_ASCII"
+    config ED_RADAR_DEVICE_EDV11P
+        bool "EDV11P"
         
 endchoice
 
@@ -82,12 +99,15 @@ config RADAR_DEVICE
     default 2 if ED_RADAR_DEVICE_EDQ152_LP
     default 3 if ED_RADAR_DEVICE_EDV163
     default 4 if ED_RADAR_DEVICE_EDV163_ASCII
+    default 5 if ED_RADAR_DEVICE_EDV11P
 
 config RADAR_UART_BAUDRATE
     int "Radar UART baud rate"
-    default 256000
+    default 921600
     help
-        Set radar UART baud rate
+        Set radar UART baud rate.
+        EDV11P default: 921600
+        EDQ152 default: 256000
 
 config RADAR_UART_BUFFER_SIZE
     int "Radar UART buffer size"
@@ -95,5 +115,25 @@ config RADAR_UART_BUFFER_SIZE
     help
         Set radar UART buffer size
 
+    choice ED_RADAR_PROTO_UNIT
+        prompt "Protocol distance unit"
+        default ED_RADAR_PROTO_UNIT_CM
+        help
+            Select the distance unit used by the radar protocol.
+            CM:  protocol sends/receives cm, app layer converts to mm.
+            MM:  protocol sends/receives mm, no conversion needed.
+
+        config ED_RADAR_PROTO_UNIT_CM
+            bool "cm (radar protocol uses cm)"
+        config ED_RADAR_PROTO_UNIT_MM
+            bool "mm (radar protocol uses mm)"
+    endchoice
+
+    config ED_RADAR_PROTO_UNIT_IS_CM
+        bool
+        default y if ED_RADAR_PROTO_UNIT_CM
+        default n if ED_RADAR_PROTO_UNIT_MM
+
+    endif # ED_RADAR_ENABLE
 
 endmenu

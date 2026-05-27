@@ -1,4 +1,6 @@
 #include "ed_radar.h"
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
+#include "ed_radar.h"
 #include "ed_common.h"
 #include "ed_log.h"
 
@@ -11,7 +13,7 @@
 
 static const char *TAG = "edv163";
 
-// EDV163 默认配置结构体（与 EDQ152 完全一致，仅 device_id 不同）
+// EDV163 默认配置结构体（�?EDQ152 完全一致，�?device_id 不同�?
 const edv163_t edv163_default_config = {
     .msg_id_counter = 0,
     .config = {
@@ -22,64 +24,23 @@ const edv163_t edv163_default_config = {
         .baudrate = EDV163_PRO_BAUD_256000,
         .detect_delay = 60,
         .lock_time = 2,
-        .channel_count = 1,
-        .install_height = 3.0,
-        .channel_ranges = {
-            {
-                .channel = 1,
-                .min_motion_dist = 600,
-                .max_motion_dist = 5000,
-                .min_motion_angle = -90,
-                .max_motion_angle = 90,
-                .min_presence_dist = 600,
-                .max_presence_dist = 5000,
-                .min_presence_angle = -90,
-                .max_presence_angle = 90,
-            },
-            {
-                .channel = 2,
-                .min_motion_dist = 600,
-                .max_motion_dist = 5000,
-                .min_motion_angle = -90,
-                .max_motion_angle = 90,
-                .min_presence_dist = 600,
-                .max_presence_dist = 5000,
-                .min_presence_angle = -90,
-                .max_presence_angle = 90,
-            },
-            {
-                .channel = 3,
-                .min_motion_dist = 600,
-                .max_motion_dist = 5000,
-                .min_motion_angle = -90,
-                .max_motion_angle = 90,
-                .min_presence_dist = 600,
-                .max_presence_dist = 5000,
-                .min_presence_angle = -90,
-                .max_presence_angle = 90,
-            },
-            {
-                .channel = 4,
-                .min_motion_dist = 600,
-                .max_motion_dist = 5000,
-                .min_motion_angle = -90,
-                .max_motion_angle = 90,
-                .min_presence_dist = 600,
-                .max_presence_dist = 5000,
-                .min_presence_angle = -90,
-                .max_presence_angle = 90,
-            },
-        },
+        .install_height = 3000,
         .report_freq = 1,
         .work_mode = EDV163_PRO_MODE_NORMAL,
         .radar_freq = 0,
         .trigger_enable = 1,
         .presence_detect_time = 0,
         .force_no_person_30min = 0,
-        .debug_mode = 0,
         .factory_reset = 0,
-        .motion_threshold = {30,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,25,15,10,10,10,10,10,8,8,8,8,8,8,8,8,8,8,5,5,5,5,5,5},
-        .presence_threshold = {50,50,20,15,10,10,10,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5},
+        .trigger_mode = 0,
+        .detect_height = { .min_height = 0, .max_height = 3000 },
+        .detect_range = {
+            .motion_x_min = -3000, .motion_x_max = 3000,
+            .motion_y_min = -3000, .motion_y_max = 3000,
+            .presence_x_min = -3000, .presence_x_max = 3000,
+            .presence_y_min = -3000, .presence_y_max = 3000,
+        },
+        .shield_area_count = 0,
     },
     .data = {
         .data_changed = 0,
@@ -429,20 +390,6 @@ ed_err_t edv163_data_handle(edv163_t *self)
             }
             self->data.data_changed = 1;
         }
-    } else if (op == EDV163_PRO_OP_STATUS && cmd == EDV163_PRO_TYPE_DEBUG_DATA) {
-        ESP_LOGD(TAG, "Received radar status report data");
-        if (tlv_len > 0) {
-            for (int i = 0; i < tlv_len; i++) {
-                self->data.data_energy[i] = (frame_buffer[index++]);
-            }
-            self->data.data_energy_flag = 1;
-            char energy_str[256] = {0};
-            int offset = 0;
-            for (int i = 0; i < tlv_len && offset < (int)sizeof(energy_str) - 4; i++) {
-                offset += snprintf(energy_str + offset, sizeof(energy_str) - offset, "%d ", self->data.data_energy[i]);
-            }
-            ED_LOGI(TAG, "Energy array: %s", energy_str);
-        }
     } else if (op == EDV163_PRO_OP_REPORT && cmd == EDV163_PRO_TYPE_FACTORY_RESET) {
         ED_LOGI(TAG, "Factory reset command acknowledged");
         self->ack_status = 1;
@@ -458,34 +405,6 @@ ed_err_t edv163_data_handle(edv163_t *self)
     }
 
     return ED_OK;
-}
-
-ed_err_t edv163_set_energy_notify_onoff(edv163_t *self, uint8_t onoff)
-{
-    if (onoff != 0 && onoff != 1) {
-        ED_LOGE(TAG, "Invalid onoff value: %d", onoff);
-        return ED_FAIL;
-    }
-    uint8_t frame_buffer[1] = {onoff};
-    uint8_t *response;
-    uint16_t resp_len;
-    ED_LOGD(TAG, "Setting energy notify on/off to %d...", onoff);
-    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
-                                                            EDV163_PRO_OP_SET,
-                                                            EDV163_PRO_TYPE_DEBUG_MODE,
-                                                            frame_buffer,
-                                                            sizeof(frame_buffer),
-                                                            &response,
-                                                            &resp_len,
-                                                            EDV163_PRO_TIMEOUT_MS,
-                                                            EDV163_PRO_RETRY_TIMES);
-    if (ret == ED_OK && resp_len >= 1) {
-        self->config.debug_mode = response[0];
-        ED_LOGD(TAG, "Set energy notify on/off successfully: %d", onoff);
-        return ED_OK;
-    }
-    ED_LOGE(TAG, "Failed to set energy notify on/off");
-    return ED_FAIL;
 }
 
 uint8_t edv163_get_delay_presence(edv163_t *self)
@@ -526,208 +445,6 @@ ed_err_t edv163_set_detect_delay_time(edv163_t *self, uint16_t delay_seconds)
         return ED_OK;
     }
     ED_LOGE(TAG, "Failed to set detect delay time");
-    return ED_FAIL;
-}
-
-ed_err_t edv163_set_detect_distance(edv163_t *self, edv163_channel_range_t channel_data)
-{
-    if (channel_data.channel < 1 || channel_data.channel > 4) {
-        ED_LOGE(TAG, "Invalid channel number: %d", channel_data.channel);
-        return ED_FAIL;
-    }
-    if (channel_data.max_motion_angle < -90 || channel_data.max_motion_angle > 90) {
-        ED_LOGE(TAG, "Invalid max_motion_angle: %d ", channel_data.max_motion_angle);
-        return ED_FAIL;
-    }
-    if (channel_data.min_motion_angle < -90 || channel_data.min_motion_angle > 90) {
-        ED_LOGE(TAG, "Invalid min_motion_angle: %d ", channel_data.min_motion_angle);
-        return ED_FAIL;
-    }
-    if (channel_data.max_presence_angle < -90 || channel_data.max_presence_angle > 90) {
-        ED_LOGE(TAG, "Invalid max_presence_angle: %d ", channel_data.max_presence_angle);
-        return ED_FAIL;
-    }
-    if (channel_data.min_presence_angle < -90 || channel_data.min_presence_angle > 90) {
-        ED_LOGE(TAG, "Invalid min_presence_angle: %d ", channel_data.min_presence_angle);
-        return ED_FAIL;
-    }
-    if (channel_data.max_motion_dist > 6000) {
-        ED_LOGE(TAG, "Invalid max_motion_dist: %d mm", channel_data.max_motion_dist);
-        return ED_FAIL;
-    }
-    if (channel_data.min_motion_dist > 6000) {
-        ED_LOGE(TAG, "Invalid min_motion_dist: %d mm", channel_data.min_motion_dist);
-        return ED_FAIL;
-    }
-    if (channel_data.max_presence_dist > 6000) {
-        ED_LOGE(TAG, "Invalid max_presence_dist: %d mm", channel_data.max_presence_dist);
-        return ED_FAIL;
-    }
-    if (channel_data.min_presence_dist > 6000) {
-        ED_LOGE(TAG, "Invalid min_presence_dist: %d mm", channel_data.min_presence_dist);
-        return ED_FAIL;
-    }
-
-    uint8_t frame_buffer[13] = {0};
-    frame_buffer[0] = channel_data.channel;
-    frame_buffer[1] = (channel_data.min_motion_dist >> 8) & 0xFF;
-    frame_buffer[2] = channel_data.min_motion_dist & 0xFF;
-    frame_buffer[3] = (channel_data.max_motion_dist >> 8) & 0xFF;
-    frame_buffer[4] = channel_data.max_motion_dist & 0xFF;
-    frame_buffer[5] = (uint8_t)channel_data.min_motion_angle;
-    frame_buffer[6] = (uint8_t)channel_data.max_motion_angle;
-    frame_buffer[7] = (channel_data.min_presence_dist >> 8) & 0xFF;
-    frame_buffer[8] = channel_data.min_presence_dist & 0xFF;
-    frame_buffer[9] = (channel_data.max_presence_dist >> 8) & 0xFF;
-    frame_buffer[10] = channel_data.max_presence_dist & 0xFF;
-    frame_buffer[11] = (uint8_t)channel_data.min_presence_angle;
-    frame_buffer[12] = (uint8_t)channel_data.max_presence_angle;
-
-    uint8_t *response;
-    uint16_t resp_len;
-    ED_LOGD(TAG, "Setting detect distance for channel %d", channel_data.channel);
-    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
-                                                            EDV163_PRO_OP_SET,
-                                                            EDV163_PRO_TYPE_CHANNEL_RANGE,
-                                                            frame_buffer,
-                                                            sizeof(frame_buffer),
-                                                            &response,
-                                                            &resp_len,
-                                                            EDV163_PRO_TIMEOUT_MS,
-                                                            EDV163_PRO_RETRY_TIMES);
-    if (ret == ED_OK && resp_len >= 1) {
-        ED_LOGD(TAG, "Set detect distance successfully for channel %d", channel_data.channel);
-        self->config.channel_ranges[channel_data.channel - 1].channel = channel_data.channel;
-        self->config.channel_ranges[channel_data.channel - 1].max_motion_angle = channel_data.max_motion_angle;
-        self->config.channel_ranges[channel_data.channel - 1].min_motion_angle = channel_data.min_motion_angle;
-        self->config.channel_ranges[channel_data.channel - 1].max_presence_angle = channel_data.max_presence_angle;
-        self->config.channel_ranges[channel_data.channel - 1].min_presence_angle = channel_data.min_presence_angle;
-        self->config.channel_ranges[channel_data.channel - 1].max_motion_dist = channel_data.max_motion_dist;
-        self->config.channel_ranges[channel_data.channel - 1].min_motion_dist = channel_data.min_motion_dist;
-        self->config.channel_ranges[channel_data.channel - 1].max_presence_dist = channel_data.max_presence_dist;
-        self->config.channel_ranges[channel_data.channel - 1].min_presence_dist = channel_data.min_presence_dist;
-        ED_LOGI(TAG,
-                "Channel %d: Max Motion Angle=%d, Min Motion Angle=%d, Max Presence Angle=%d, Min Presence Angle=%d, Max Motion Dist=%dmm, Min Motion Dist=%dmm, Max Presence Dist=%dmm, Min Presence Dist=%dmm",
-                channel_data.channel,
-                channel_data.max_motion_angle,
-                channel_data.min_motion_angle,
-                channel_data.max_presence_angle,
-                channel_data.min_presence_angle,
-                channel_data.max_motion_dist,
-                channel_data.min_motion_dist,
-                channel_data.max_presence_dist,
-                channel_data.min_presence_dist);
-        return ED_OK;
-    }
-    ED_LOGE(TAG, "Failed to set detect distance for channel %d", channel_data.channel);
-    return ED_FAIL;
-}
-
-ed_err_t edv163_set_sensitivity_motion(edv163_t *self, uint8_t door, uint8_t *sensitivity, uint8_t channel_num)
-{
-    if (door + channel_num > 41) {
-        ED_LOGE(TAG, "Invalid door number: %d", door);
-        return ED_FAIL;
-    }
-
-    uint8_t *frame_buffer = (uint8_t *)calloc(1 + channel_num, sizeof(uint8_t));
-    if (!frame_buffer) {
-        ED_LOGE(TAG, "Failed to allocate frame_buffer");
-        return ED_FAIL;
-    }
-    frame_buffer[0] = door;
-    for (int i = 0; i < channel_num; i++) {
-        if (sensitivity[i] > 100) {
-            sensitivity[i] = 100;
-            ED_LOGW(TAG, "Invalid sensitivity[%d] value: %d, set to 100", i, sensitivity[i]);
-        }
-        frame_buffer[i + 1] = sensitivity[i];
-    }
-
-    uint8_t *response;
-    uint16_t resp_len;
-    ED_LOGD(TAG, "Setting motion sensitivity ");
-    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
-                                                            EDV163_PRO_OP_SET,
-                                                            EDV163_PRO_TYPE_MOTION_THRESHOLD,
-                                                            frame_buffer,
-                                                            (uint16_t)(1 + channel_num),
-                                                            &response,
-                                                            &resp_len,
-                                                            EDV163_PRO_TIMEOUT_MS,
-                                                            EDV163_PRO_RETRY_TIMES);
-    if (ret == ED_OK && resp_len >= 1) {
-        ED_LOGD(TAG, "Set motion sensitivity successfully for door %d", door);
-        for (int i = 0; i < channel_num; i++) {
-            self->config.motion_threshold[(door - 1) + i] = sensitivity[i];
-            ED_LOGD(TAG, "Door %d: Sensitivity=%d", door + i, sensitivity[i]);
-        }
-        free(frame_buffer);
-        return ED_OK;
-    }
-
-    if (ret != ED_OK) {
-        ED_LOGW(TAG, "Failed to set motion sensitivity: ret=%d", ret);
-    } else if (resp_len < 1) {
-        ED_LOGW(TAG, "Failed to set motion sensitivity: response length too short (%u)", resp_len);
-    } else {
-        ED_LOGW(TAG, "Failed to set motion sensitivity: unknown error");
-    }
-    free(frame_buffer);
-    return ED_FAIL;
-}
-
-ed_err_t edv163_set_sensitivity_presence(edv163_t *self, uint8_t door, uint8_t *sensitivity, uint8_t channel_num)
-{
-    if (door + channel_num > 41) {
-        ED_LOGW(TAG, "Invalid door number: %d", door);
-        return ED_FAIL;
-    }
-
-    uint8_t *frame_buffer = (uint8_t *)calloc(1 + channel_num, sizeof(uint8_t));
-    if (!frame_buffer) {
-        ED_LOGW(TAG, "Failed to allocate frame_buffer");
-        return ED_FAIL;
-    }
-    frame_buffer[0] = door;
-    for (int i = 0; i < channel_num; i++) {
-        if (sensitivity[i] > 100) {
-            sensitivity[i] = 100;
-            ED_LOGW(TAG, "Invalid sensitivity[%d] value: %d, set to 100", i, sensitivity[i]);
-        }
-        frame_buffer[i + 1] = sensitivity[i];
-    }
-
-    uint8_t *response;
-    uint16_t resp_len;
-    ED_LOGD(TAG, "Setting motion sensitivity ");
-    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
-                                                            EDV163_PRO_OP_SET,
-                                                            EDV163_PRO_TYPE_PRESENCE_THRESHOLD,
-                                                            frame_buffer,
-                                                            (uint16_t)(1 + channel_num),
-                                                            &response,
-                                                            &resp_len,
-                                                            EDV163_PRO_TIMEOUT_MS,
-                                                            EDV163_PRO_RETRY_TIMES);
-    if (ret == ED_OK && resp_len >= 1) {
-        ED_LOGI(TAG, "Set presence sensitivity successfully for door %d", door);
-        for (int i = 0; i < channel_num; i++) {
-            self->config.presence_threshold[(door - 1) + i] = sensitivity[i];
-            ED_LOGD(TAG, "Door %d: Sensitivity=%d", door + i, sensitivity[i]);
-        }
-        free(frame_buffer);
-        return ED_OK;
-    }
-
-    if (ret != ED_OK) {
-        ED_LOGW(TAG, "Failed to set presence sensitivity: ret=%d", ret);
-    } else if (resp_len < 1) {
-        ED_LOGW(TAG, "Failed to set presence sensitivity: response length too short (%u)", resp_len);
-    } else {
-        ED_LOGW(TAG, "Failed to set presence sensitivity: unknown error");
-    }
-    free(frame_buffer);
     return ED_FAIL;
 }
 
@@ -818,6 +535,153 @@ ed_err_t edv163_factory_reset(edv163_t *self)
     return ED_OK;
 }
 
+ed_err_t edv163_set_install_height(edv163_t *self, uint16_t mm)
+{
+    uint8_t frame_buffer[2];
+    frame_buffer[0] = (mm >> 8) & 0xFF;
+    frame_buffer[1] = mm & 0xFF;
+    uint8_t *response;
+    uint16_t resp_len;
+    ED_LOGD(TAG, "Setting install height to %u mm...", mm);
+    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
+                                                            EDV163_PRO_OP_SET,
+                                                            EDV163_PRO_TYPE_INSTALL_HEIGHT,
+                                                            frame_buffer, 2,
+                                                            &response, &resp_len,
+                                                            EDV163_PRO_TIMEOUT_MS,
+                                                            EDV163_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= 2) {
+        self->config.install_height = mm;
+        return ED_OK;
+    }
+    return ED_FAIL;
+}
+
+ed_err_t edv163_set_detect_height(edv163_t *self, uint16_t min_mm, uint16_t max_mm)
+{
+    uint8_t frame_buffer[4];
+    frame_buffer[0] = (min_mm >> 8) & 0xFF;
+    frame_buffer[1] = min_mm & 0xFF;
+    frame_buffer[2] = (max_mm >> 8) & 0xFF;
+    frame_buffer[3] = max_mm & 0xFF;
+    uint8_t *response;
+    uint16_t resp_len;
+    ED_LOGD(TAG, "Setting detect height min:%u max:%u mm...", min_mm, max_mm);
+    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
+                                                            EDV163_PRO_OP_SET,
+                                                            EDV163_PRO_TYPE_DETECT_HEIGHT,
+                                                            frame_buffer, 4,
+                                                            &response, &resp_len,
+                                                            EDV163_PRO_TIMEOUT_MS,
+                                                            EDV163_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= 4) {
+        self->config.detect_height.min_height = min_mm;
+        self->config.detect_height.max_height = max_mm;
+        return ED_OK;
+    }
+    return ED_FAIL;
+}
+
+ed_err_t edv163_set_detect_range(edv163_t *self, edv163_detect_range_t range)
+{
+    uint8_t frame_buffer[16];
+    frame_buffer[0] = ((uint16_t)range.motion_x_min >> 8) & 0xFF; frame_buffer[1] = (uint16_t)range.motion_x_min & 0xFF;
+    frame_buffer[2] = ((uint16_t)range.motion_x_max >> 8) & 0xFF; frame_buffer[3] = (uint16_t)range.motion_x_max & 0xFF;
+    frame_buffer[4] = ((uint16_t)range.motion_y_min >> 8) & 0xFF; frame_buffer[5] = (uint16_t)range.motion_y_min & 0xFF;
+    frame_buffer[6] = ((uint16_t)range.motion_y_max >> 8) & 0xFF; frame_buffer[7] = (uint16_t)range.motion_y_max & 0xFF;
+    frame_buffer[8] = ((uint16_t)range.presence_x_min >> 8) & 0xFF; frame_buffer[9] = (uint16_t)range.presence_x_min & 0xFF;
+    frame_buffer[10] = ((uint16_t)range.presence_x_max >> 8) & 0xFF; frame_buffer[11] = (uint16_t)range.presence_x_max & 0xFF;
+    frame_buffer[12] = ((uint16_t)range.presence_y_min >> 8) & 0xFF; frame_buffer[13] = (uint16_t)range.presence_y_min & 0xFF;
+    frame_buffer[14] = ((uint16_t)range.presence_y_max >> 8) & 0xFF; frame_buffer[15] = (uint16_t)range.presence_y_max & 0xFF;
+
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
+                                                            EDV163_PRO_OP_SET,
+                                                            EDV163_PRO_TYPE_DETECT_RANGE,
+                                                            frame_buffer, 16,
+                                                            &response, &resp_len,
+                                                            EDV163_PRO_TIMEOUT_MS,
+                                                            EDV163_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= 16) {
+        self->config.detect_range = range;
+        return ED_OK;
+    }
+    return ED_FAIL;
+}
+
+ed_err_t edv163_auto_measure_height(edv163_t *self)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ED_LOGD(TAG, "Start auto measure height...");
+    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
+                                                            EDV163_PRO_OP_SET,
+                                                            EDV163_PRO_TYPE_AUTO_MEASURE_HEIGHT,
+                                                            NULL, 0,
+                                                            &response, &resp_len,
+                                                            EDV163_PRO_TIMEOUT_MS,
+                                                            EDV163_PRO_RETRY_TIMES);
+    return ret;
+}
+
+ed_err_t edv163_set_shield_areas(edv163_t *self, uint8_t count, edv163_shield_area_t *areas)
+{
+    if (count > 10) return ED_FAIL;
+    uint16_t len = 1 + count * 13;
+    uint8_t *frame_buffer = malloc(len);
+    if (!frame_buffer) return ESP_ERR_NO_MEM;
+
+    frame_buffer[0] = count;
+    for (int i = 0; i < count; i++) {
+        int idx = 1 + i * 13;
+        frame_buffer[idx] = areas[i].id;
+        frame_buffer[idx+1] = ((uint16_t)areas[i].x_min >> 8) & 0xFF; frame_buffer[idx+2] = (uint16_t)areas[i].x_min & 0xFF;
+        frame_buffer[idx+3] = ((uint16_t)areas[i].x_max >> 8) & 0xFF; frame_buffer[idx+4] = (uint16_t)areas[i].x_max & 0xFF;
+        frame_buffer[idx+5] = ((uint16_t)areas[i].y_min >> 8) & 0xFF; frame_buffer[idx+6] = (uint16_t)areas[i].y_min & 0xFF;
+        frame_buffer[idx+7] = ((uint16_t)areas[i].y_max >> 8) & 0xFF; frame_buffer[idx+8] = (uint16_t)areas[i].y_max & 0xFF;
+        frame_buffer[idx+9] = ((uint16_t)areas[i].z_min >> 8) & 0xFF; frame_buffer[idx+10] = (uint16_t)areas[i].z_min & 0xFF;
+        frame_buffer[idx+11] = ((uint16_t)areas[i].z_max >> 8) & 0xFF; frame_buffer[idx+12] = (uint16_t)areas[i].z_max & 0xFF;
+    }
+
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
+                                                            EDV163_PRO_OP_SET,
+                                                            EDV163_PRO_TYPE_SHIELD_AREA,
+                                                            frame_buffer, len,
+                                                            &response, &resp_len,
+                                                            EDV163_PRO_TIMEOUT_MS,
+                                                            EDV163_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= len) {
+        self->config.shield_area_count = count;
+        for (int i = 0; i < count; i++) {
+            self->config.shield_areas[i] = areas[i];
+        }
+    }
+    free(frame_buffer);
+    return ret;
+}
+
+ed_err_t edv163_set_trigger_mode(edv163_t *self, uint8_t mode)
+{
+    uint8_t frame_buffer[1] = {mode};
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret = edv163_send_command_and_wait_several_time(self,
+                                                            EDV163_PRO_OP_SET,
+                                                            EDV163_PRO_TYPE_TRIGGER_MODE,
+                                                            frame_buffer, 1,
+                                                            &response, &resp_len,
+                                                            EDV163_PRO_TIMEOUT_MS,
+                                                            EDV163_PRO_RETRY_TIMES);
+    if (ret == ED_OK && resp_len >= 1) {
+        self->config.trigger_mode = response[0];
+        return ED_OK;
+    }
+    return ED_FAIL;
+}
+
 edv163_t *edv163_init(void)
 {
     edv163_t *self = malloc(sizeof(edv163_t));
@@ -849,3 +713,5 @@ edv163_t *edv163_init(void)
 
     return self;
 }
+
+#endif
