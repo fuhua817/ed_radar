@@ -118,7 +118,7 @@ ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
         int _max = (len > 80) ? 80 : len;
         for (int i = 0; i < _max; i++) snprintf(_hex + i*3, 4, "%02X ", frame[i]);
         if (len > 80) snprintf(_hex + 80*3, 8, "...");
-        ED_LOGI(TAG, "TX[%d]: %s", len, _hex);
+        ED_LOGD(TAG, "TX[%d]: %s", len, _hex);
     }
 #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
     // 使用软串口发送数据

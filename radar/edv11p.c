@@ -218,7 +218,7 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
         int _max = (total_len > 80) ? 80 : total_len;
         for (int i = 0; i < _max; i++) snprintf(_hex + i*3, 4, "%02X ", frame_buffer[i]);
         if (total_len > 80) snprintf(_hex + 80*3, 8, "...");
-        ED_LOGI(TAG, "RX frame[%d]: %s", total_len, _hex);
+        ED_LOGD(TAG, "RX frame[%d]: %s", total_len, _hex);
     }
 
     /* ---- 5. 解析字段 ---- */
