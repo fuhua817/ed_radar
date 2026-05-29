@@ -893,6 +893,18 @@ void *ed_radar_get_ctx(ed_radar_obj_t *obj) {
     return obj->ctx;
 }
 
+/**
+ * @brief   获取雷达有人/无人状态
+ *
+ * @details
+ * 不同雷达型号判断逻辑不同：
+ * - EDQ152: 通过 edq152_get_delay_presence() 获取延时存在状态
+ * - EDV11P: 遍历所有感应区，任一感应区存在目标 (target_count > 0) 即判定有人
+ * - 其他: 返回 0
+ *
+ * @param[in] obj 雷达对象指针
+ * @return    1=有人, 0=无人
+ */
 uint8_t ed_radar_get_presence(ed_radar_obj_t *obj)
 {
     if (!obj || !obj->ctx) return 0;
@@ -900,6 +912,18 @@ uint8_t ed_radar_get_presence(ed_radar_obj_t *obj)
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
         case ED_RADAR_DEVICE_EDQ152:
             return edq152_get_delay_presence((edq152_t *)obj->ctx);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_t *edv11p = (edv11p_t *)obj->ctx;
+            /* 遍历所有感应区，任一感应区内存在目标即为有人 */
+            for (uint8_t a = 0; a < edv11p->data.area_count && a < 10; a++) {
+                if (edv11p->data.areas[a].target_count > 0) {
+                    return 1;
+                }
+            }
+            return 0;
+        }
 #endif
         default:
             return 0;

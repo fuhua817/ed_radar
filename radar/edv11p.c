@@ -321,6 +321,14 @@ ed_err_t edv11p_set_work_mode(edv11p_t *self, edv11p_work_mode_t mode)
     return ret;
 }
 
+/**
+ * @brief   设置雷达安装高度
+ * @param   self EDV11P 实例指针
+ * @param   mm   安装高度 (mm)
+ * @return  ED_OK 成功，其他失败
+ * @note    仅将高度值写入雷达模块，不触发检测距离/范围的自动重算。
+ *          探测距离需通过 edv11p_set_detect_range() 独立设置。
+ */
 ed_err_t edv11p_set_install_height(edv11p_t *self, uint16_t mm)
 {
     uint16_t proto_val = ED_RADAR_MM_TO_PROTO(mm);
