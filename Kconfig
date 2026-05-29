@@ -64,10 +64,10 @@ config RADAR_PIN_EN
 
 config RADAR_PIN_PRESENCE
     int "Radar presence status pin"
-    default 9
-    range 0 39
+    default -1
+    range -1 39
     help
-        GPIO pin for radar presence level input.
+        GPIO pin for radar presence level input. Set to -1 if not used.
 
 
 choice CHOICE_ED_RADAR_TYPE
