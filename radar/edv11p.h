@@ -24,7 +24,7 @@ extern "C" {
 #include "ed_common.h"
 
 #define EDV11P_PRO_RETRY_TIMES            3
-#define EDV11P_PRO_TIMEOUT_MS             500
+#define EDV11P_PRO_TIMEOUT_MS             2500
 
 /* 协议常量定义 */
 #define EDV11P_PRO_FRAME_HEADER_1         0x45
@@ -179,6 +179,7 @@ typedef struct {
     uint8_t           *received_response;     /**< 已接收响应数据指针 */
     uint16_t           received_response_len; /**< 已接收响应数据长度 */
     uint16_t           expected_msg_id;       /**< 等待响应的消息ID */
+    uint8_t            expected_type;         /**< 等待响应的 TLV 类型 */
     uint8_t            ack_status;            /**< ACK状态标志 */
     void              *tx_mutex;              /**< 发送互斥锁句柄 */
 } __attribute__((packed)) edv11p_t;
@@ -188,16 +189,31 @@ extern const edv11p_t edv11p_default_config;
 edv11p_t *edv11p_init(void);
 ed_err_t  edv11p_data_handle(edv11p_t *self);
 ed_err_t  edv11p_get_module_info(edv11p_t *self);
+ed_err_t  edv11p_get_work_mode(edv11p_t *self, edv11p_work_mode_t *mode);
 ed_err_t  edv11p_factory_reset(edv11p_t *self);
 ed_err_t  edv11p_set_work_mode(edv11p_t *self, edv11p_work_mode_t mode);
+ed_err_t  edv11p_get_install_height(edv11p_t *self, uint16_t *mm);
 ed_err_t  edv11p_set_install_height(edv11p_t *self, uint16_t mm);
+ed_err_t  edv11p_get_detect_height(edv11p_t *self, uint16_t *min_mm, uint16_t *max_mm);
 ed_err_t  edv11p_set_detect_height(edv11p_t *self, uint16_t min_mm, uint16_t max_mm);
+ed_err_t  edv11p_get_detect_range(edv11p_t *self, edv11p_detect_range_t *range);
 ed_err_t  edv11p_set_detect_range(edv11p_t *self, edv11p_detect_range_t range);
+ed_err_t  edv11p_get_report_freq(edv11p_t *self, uint16_t *period_ms);
+ed_err_t  edv11p_set_report_freq(edv11p_t *self, uint16_t period_ms);
+ed_err_t  edv11p_get_induct_areas(edv11p_t *self, uint8_t *count, edv11p_area_t *areas, uint8_t max_areas);
 ed_err_t  edv11p_set_induct_areas(edv11p_t *self, uint8_t count, edv11p_area_t *areas);
+ed_err_t  edv11p_get_shield_areas(edv11p_t *self, uint8_t *count, edv11p_area_t *areas, uint8_t max_areas);
 ed_err_t  edv11p_set_shield_areas(edv11p_t *self, uint8_t count, edv11p_area_t *areas);
+ed_err_t  edv11p_get_sensitivity(edv11p_t *self, uint8_t *motion, uint8_t *presence);
 ed_err_t  edv11p_set_sensitivity(edv11p_t *self, uint8_t motion, uint8_t presence);
+ed_err_t  edv11p_get_target_missing_delay(edv11p_t *self, uint16_t *delay_s);
 ed_err_t  edv11p_set_target_missing_delay(edv11p_t *self, uint16_t delay_s);
+ed_err_t  edv11p_get_presence_switch(edv11p_t *self, uint8_t *enable);
 ed_err_t  edv11p_set_presence_switch(edv11p_t *self, uint8_t enable);
+ed_err_t  edv11p_enter_self_learning(edv11p_t *self, uint16_t duration_seconds);
+ed_err_t  edv11p_exit_self_learning(edv11p_t *self, uint8_t save);
+ed_err_t  edv11p_restore_self_learning(edv11p_t *self);
+ed_err_t  edv11p_get_self_learning_status(edv11p_t *self, uint16_t *remaining_seconds);
 
 #ifdef __cplusplus
 }

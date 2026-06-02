@@ -62,13 +62,6 @@ config RADAR_PIN_EN
     help
         GPIO pin for radar EN.
 
-config RADAR_PIN_PRESENCE
-    int "Radar presence status pin"
-    default 9
-    range 0 39
-    help
-        GPIO pin for radar presence level input.
-
 
 choice CHOICE_ED_RADAR_TYPE
     prompt "Select ED_RADAR model"
@@ -91,6 +84,14 @@ choice CHOICE_ED_RADAR_TYPE
         
 endchoice
 
+config RADAR_PIN_PRESENCE
+    int "Radar presence status pin"
+    depends on ED_RADAR_DEVICE_EDQ152_LP || ED_RADAR_DEVICE_EDV163_ASCII
+    default 8 if ED_RADAR_DEVICE_EDQ152_LP
+    default 9 if ED_RADAR_DEVICE_EDV163_ASCII
+    range 0 39
+    help
+        GPIO pin for radar presence level input.
 
 config RADAR_DEVICE
     int
@@ -119,9 +120,11 @@ config RADAR_UART_BUFFER_SIZE
         prompt "Protocol distance unit"
         default ED_RADAR_PROTO_UNIT_CM
         help
-            Select the distance unit used by the radar protocol.
-            CM:  protocol sends/receives cm, app layer converts to mm.
-            MM:  protocol sends/receives mm, no conversion needed.
+            Select the distance unit used by the radar module protocol.
+            This only affects driver communication with the radar module.
+            App/event/external protocols keep millimeter units.
+            CM:  radar module protocol sends/receives cm, driver converts to mm.
+            MM:  radar module protocol sends/receives mm, no conversion needed.
 
         config ED_RADAR_PROTO_UNIT_CM
             bool "cm (radar protocol uses cm)"

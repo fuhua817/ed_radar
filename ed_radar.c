@@ -29,7 +29,6 @@ const ed_radar_config_t ED_RADAR_CONFIG_DEFAULT = {
     .pin_tx          = CONFIG_RADAR_PIN_TX,
     .pin_rx          = CONFIG_RADAR_PIN_RX,
     .pin_en          = CONFIG_RADAR_PIN_EN,
-    .pin_presence    = CONFIG_RADAR_PIN_PRESENCE,
     .baudrate        = CONFIG_RADAR_UART_BAUDRATE,
     .buffer_size     = CONFIG_RADAR_UART_BUFFER_SIZE,
 };
@@ -50,6 +49,41 @@ static void *s_raw_rx_user_ctx = NULL;
 
 /** @brief Cached config pointer for transport-layer functions. */
 static const ed_radar_config_t *s_radar_config = &ED_RADAR_CONFIG_DEFAULT;
+
+static bool ed_radar_should_log_rx_frame(const uint8_t *data, uint16_t len)
+{
+    if (data == NULL || len == 0U) {
+        return false;
+    }
+
+    if (len >= 2U && data[0] == 0x45U && data[1] == 0x44U) {
+        return true;
+    }
+
+    if (len == 1U) {
+        return false;
+    }
+
+    return true;
+}
+
+static void ed_radar_log_rx_frame(const uint8_t *data, uint16_t len)
+{
+    if (!ed_radar_should_log_rx_frame(data, len)) {
+        return;
+    }
+
+    char hex[3 * 32 + 4] = {0};
+    uint16_t log_len = (len > 32U) ? 32U : len;
+    for (uint16_t i = 0; i < log_len; ++i) {
+        snprintf(hex + i * 3, sizeof(hex) - i * 3, "%02X ", data[i]);
+    }
+    if (len > log_len) {
+        snprintf(hex + log_len * 3, sizeof(hex) - log_len * 3, "...");
+    }
+
+    ED_LOGI(TAG, "RX[%u]: %s", (unsigned)len, hex);
+}
 
 /**
  * @brief Register raw UART data receive callback
@@ -166,6 +200,9 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
         ED_LOGE(TAG, "Failed to read data from radar module");
         return 0;
     }
+    if (rev_len > 0) {
+        ed_radar_log_rx_frame(data, (uint16_t)rev_len);
+    }
 
     if (s_raw_rx_cb != NULL && rev_len > 0) {
         s_raw_rx_cb(data, (uint16_t)rev_len, s_raw_rx_user_ctx);
@@ -183,6 +220,9 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     {
         data[i] = ed_sws_read(sws_radar);
         ED_LOGD(TAG, "Received data: %02X", data[i]);
+    }
+    if (rev_len > 0) {
+        ed_radar_log_rx_frame(data, (uint16_t)rev_len);
     }
 
     if (s_raw_rx_cb != NULL && rev_len > 0) {
@@ -373,6 +413,26 @@ ed_err_t ed_radar_get_module_info(ed_radar_obj_t *obj)
     }
 }
 
+ed_err_t ed_radar_get_work_mode(ed_radar_obj_t *obj, uint8_t *mode)
+{
+    if (!obj || !obj->ctx || mode == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_work_mode_t radar_mode;
+            ed_err_t ret = edv11p_get_work_mode((edv11p_t*)obj->ctx, &radar_mode);
+            if (ret == ED_OK) {
+                *mode = (uint8_t)radar_mode;
+            }
+            return ret;
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_work_mode not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
 /**
  * @brief Reset radar to factory defaults
  * @param obj Pointer to radar object
@@ -416,6 +476,45 @@ ed_err_t ed_radar_set_work_mode(ed_radar_obj_t *obj, uint8_t mode)
 #endif
         default:
             ED_LOGE(TAG, "ed_radar_set_work_mode not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_report_freq(ed_radar_obj_t *obj, uint16_t *period_ms)
+{
+    if (!obj || !obj->ctx || period_ms == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_report_freq((edv11p_t*)obj->ctx, period_ms);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_report_freq not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_set_report_freq(ed_radar_obj_t *obj, uint16_t period_ms)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_report_freq((edv11p_t*)obj->ctx, period_ms);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_report_freq not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_install_height(ed_radar_obj_t *obj, uint16_t *mm)
+{
+    if (!obj || !obj->ctx || mm == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_install_height((edv11p_t*)obj->ctx, mm);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_install_height not supported for device %lu", obj->config.type);
             return ED_FAIL;
     }
 }
@@ -469,6 +568,19 @@ ed_err_t ed_radar_set_detect_height(ed_radar_obj_t *obj, uint16_t min_mm, uint16
     }
 }
 
+ed_err_t ed_radar_get_detect_height(ed_radar_obj_t *obj, uint16_t *min_mm, uint16_t *max_mm)
+{
+    if (!obj || !obj->ctx || min_mm == NULL || max_mm == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_detect_height((edv11p_t*)obj->ctx, min_mm, max_mm);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_detect_height not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
 /**
  * @brief Set radar detection spatial range
  * @param obj Pointer to radar object
@@ -509,6 +621,30 @@ ed_err_t ed_radar_set_detect_range(ed_radar_obj_t *obj, ed_radar_detect_range_t 
 #endif
         default:
             ED_LOGE(TAG, "ed_radar_set_detect_range not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_detect_range(ed_radar_obj_t *obj, ed_radar_detect_range_t *range)
+{
+    if (!obj || !obj->ctx || range == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_detect_range_t radar_range;
+            ed_err_t ret = edv11p_get_detect_range((edv11p_t*)obj->ctx, &radar_range);
+            if (ret == ED_OK) {
+                range->motion.x_min = radar_range.x_min;
+                range->motion.x_max = radar_range.x_max;
+                range->motion.y_min = radar_range.y_min;
+                range->motion.y_max = radar_range.y_max;
+                range->presence = range->motion;
+            }
+            return ret;
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_detect_range not supported for device %lu", obj->config.type);
             return ED_FAIL;
     }
 }
@@ -562,6 +698,38 @@ ed_err_t ed_radar_set_shield_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_
     }
 }
 
+ed_err_t ed_radar_get_shield_areas(ed_radar_obj_t *obj, uint8_t *count, ed_radar_area_t *areas, uint8_t max_areas)
+{
+    if (!obj || !obj->ctx || count == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_area_t radar_areas[10] = {0};
+            ed_err_t ret = edv11p_get_shield_areas((edv11p_t*)obj->ctx,
+                                                   count,
+                                                   radar_areas,
+                                                   (max_areas > 10U) ? 10U : max_areas);
+            if (ret == ED_OK && areas != NULL) {
+                uint8_t limit = (*count < max_areas) ? *count : max_areas;
+                for (uint8_t i = 0; i < limit; ++i) {
+                    areas[i].id = radar_areas[i].id;
+                    areas[i].x_min = radar_areas[i].x_min;
+                    areas[i].x_max = radar_areas[i].x_max;
+                    areas[i].y_min = radar_areas[i].y_min;
+                    areas[i].y_max = radar_areas[i].y_max;
+                    areas[i].z_min = (int16_t)radar_areas[i].min_height;
+                    areas[i].z_max = (int16_t)radar_areas[i].max_height;
+                }
+            }
+            return ret;
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_shield_areas not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
 /**
  * @brief Set multiple induction (focus) areas
  * @param obj Pointer to radar object
@@ -596,6 +764,38 @@ ed_err_t ed_radar_set_induct_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_
     }
 }
 
+ed_err_t ed_radar_get_induct_areas(ed_radar_obj_t *obj, uint8_t *count, ed_radar_area_t *areas, uint8_t max_areas)
+{
+    if (!obj || !obj->ctx || count == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: {
+            edv11p_area_t radar_areas[10] = {0};
+            ed_err_t ret = edv11p_get_induct_areas((edv11p_t*)obj->ctx,
+                                                   count,
+                                                   radar_areas,
+                                                   (max_areas > 10U) ? 10U : max_areas);
+            if (ret == ED_OK && areas != NULL) {
+                uint8_t limit = (*count < max_areas) ? *count : max_areas;
+                for (uint8_t i = 0; i < limit; ++i) {
+                    areas[i].id = radar_areas[i].id;
+                    areas[i].x_min = radar_areas[i].x_min;
+                    areas[i].x_max = radar_areas[i].x_max;
+                    areas[i].y_min = radar_areas[i].y_min;
+                    areas[i].y_max = radar_areas[i].y_max;
+                    areas[i].z_min = (int16_t)radar_areas[i].min_height;
+                    areas[i].z_max = (int16_t)radar_areas[i].max_height;
+                }
+            }
+            return ret;
+        }
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_induct_areas not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
 /**
  * @brief Set target missing detection delay time
  * @param obj Pointer to radar object
@@ -619,6 +819,19 @@ ed_err_t ed_radar_set_detect_delay_time(ed_radar_obj_t *obj, uint16_t delay_seco
 #endif
         default:
             ED_LOGE(TAG, "ed_radar_set_detect_delay_time not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_detect_delay_time(ed_radar_obj_t *obj, uint16_t *delay_seconds)
+{
+    if (!obj || !obj->ctx || delay_seconds == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_target_missing_delay((edv11p_t*)obj->ctx, delay_seconds);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_detect_delay_time not supported for device %lu", obj->config.type);
             return ED_FAIL;
     }
 }
@@ -674,6 +887,19 @@ ed_err_t ed_radar_set_sensitivity(ed_radar_obj_t *obj, uint8_t motion, uint8_t p
 #endif
         default:
             ED_LOGE(TAG, "ed_radar_set_sensitivity not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_sensitivity(ed_radar_obj_t *obj, uint8_t *motion, uint8_t *presence)
+{
+    if (!obj || !obj->ctx || motion == NULL || presence == NULL) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_sensitivity((edv11p_t*)obj->ctx, motion, presence);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_sensitivity not supported for device %lu", obj->config.type);
             return ED_FAIL;
     }
 }
@@ -820,6 +1046,9 @@ ed_err_t ed_radar_enter_self_learning(ed_radar_obj_t *obj, uint16_t duration_sec
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
         case ED_RADAR_DEVICE_EDQ152: return edq152_enter_self_learning((edq152_t*)obj->ctx, duration_seconds);
 #endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_enter_self_learning((edv11p_t*)obj->ctx, duration_seconds);
+#endif
         default:
             ED_LOGE(TAG, "ed_radar_enter_self_learning not supported for device %lu", obj->config.type);
             return ED_FAIL;
@@ -841,6 +1070,9 @@ ed_err_t ed_radar_exit_self_learning(ed_radar_obj_t *obj, uint8_t save)
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
         case ED_RADAR_DEVICE_EDQ152: return edq152_force_exit_self_learning((edq152_t*)obj->ctx, save);
 #endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_exit_self_learning((edv11p_t*)obj->ctx, save);
+#endif
         default:
             ED_LOGE(TAG, "ed_radar_exit_self_learning not supported for device %lu", obj->config.type);
             return ED_FAIL;
@@ -860,6 +1092,9 @@ ed_err_t ed_radar_restore_self_learning(ed_radar_obj_t *obj)
     switch(obj->config.type) {
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
         case ED_RADAR_DEVICE_EDQ152: return edq152_self_learning_reset((edq152_t*)obj->ctx, 1);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_restore_self_learning((edv11p_t*)obj->ctx);
 #endif
         default:
             ED_LOGE(TAG, "ed_radar_restore_self_learning not supported for device %lu", obj->config.type);
@@ -881,6 +1116,9 @@ ed_err_t ed_radar_get_self_learning_status(ed_radar_obj_t *obj, uint16_t *remain
     switch(obj->config.type) {
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
         case ED_RADAR_DEVICE_EDQ152: return edq152_get_self_learning_time((edq152_t*)obj->ctx, remaining_seconds);
+#endif
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_self_learning_status((edv11p_t*)obj->ctx, remaining_seconds);
 #endif
         default:
             ED_LOGE(TAG, "ed_radar_get_self_learning_status not supported for device %lu", obj->config.type);
