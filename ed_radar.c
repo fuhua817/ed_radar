@@ -118,7 +118,23 @@ static ed_sws_t* sws_radar;
 ed_err_t ed_radar_enable(bool state)
 {
     ed_err_t ret = ED_OK;
+
+    if (!state) {
+        /* 断电前将 TX 设为输入高阻, 防止通过 ESD 二极管反灌雷达电源 */
+        gpio_reset_pin(s_radar_config->pin_tx);
+        gpio_set_direction(s_radar_config->pin_tx, GPIO_MODE_INPUT);
+    }
+
     ret = gpio_set_level(s_radar_config->pin_en, state);
+
+    if (state) {
+        /* 重新使能 UART 引脚 */
+        uart_set_pin(s_radar_config->uart_num,
+                     s_radar_config->pin_tx,
+                     s_radar_config->pin_rx,
+                     UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
+    }
+
     return ret;
 }
 /**
