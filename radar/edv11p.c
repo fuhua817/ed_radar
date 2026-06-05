@@ -253,12 +253,14 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
         if (type == EDV11P_PRO_TYPE_REPORT_TARGET) {
             int idx = 0;
             self->data.area_count = 0;
+            uint8_t total_targets = 0;
             while (idx < tlv_len && self->data.area_count < 10) {
                 uint8_t aid = value[idx++];
                 uint8_t tcnt = value[idx++];
                 edv11p_area_state_t *area = &self->data.areas[self->data.area_count];
                 area->area_id = aid;
                 area->target_count = (tcnt > 10) ? 10 : tcnt;
+                total_targets += area->target_count;
                 for (int t = 0; t < tcnt; t++) {
                     if (idx + 7 > tlv_len) break;
                     uint8_t tid = value[idx++];
@@ -272,12 +274,15 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                         area->targets[t].z = ED_RADAR_PROTO_TO_MM(tz);
                     }
                 }
+                ED_LOGD(TAG, "STATUS target: area=%u, targets=%u", aid, area->target_count);
                 self->data.area_count++;
             }
+            ED_LOGI(TAG, "STATUS target report: %u areas, %u total targets", self->data.area_count, total_targets);
         } else if (type == EDV11P_PRO_TYPE_REPORT_FALL) {
             if (tlv_len >= 2) {
                 self->data.fall_state.presence = value[0];
                 self->data.fall_state.fall_state = value[1];
+                ED_LOGI(TAG, "STATUS fall: presence=%u, fall=%u", value[0], value[1]);
             }
         }
     }
