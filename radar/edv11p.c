@@ -17,7 +17,7 @@ const edv11p_t edv11p_default_config = {
         .protocol_version = 0,
         .vendor_id = 0,
         .work_mode = EDV11P_PRO_MODE_TRACKING,
-        .report_freq = 0,
+        .report_freq = 10,
         .detect_range = { -3000, 3000, -3000, 3000 },
         .detect_height_min = 500,
         .detect_height_max = 2500,
@@ -28,6 +28,17 @@ const edv11p_t edv11p_default_config = {
         .shield_area_count = 0,
         .target_missing_delay = 5,
         .presence_switch = 1,
+        .induct_areas = {
+            {
+                .id = 1,
+                .x_min = -3000,
+                .x_max = 3000,
+                .y_min = -3000,
+                .y_max = 3000,
+                .min_height = 500,
+                .max_height = 2500,
+            },
+        },
     },
     .data = {
         .area_count = 0,
@@ -99,6 +110,7 @@ static ed_err_t edv11p_send_command_and_wait(edv11p_t *self, uint8_t op, uint8_t
     if (packed_len <= 0) return ED_FAIL;
     
     self->expected_msg_id = msg_id;
+    self->expected_type = type;
     self->ack_status = 0;
     self->received_response = NULL;
     self->received_response_len = 0;
@@ -114,12 +126,15 @@ static ed_err_t edv11p_send_command_and_wait(edv11p_t *self, uint8_t op, uint8_t
         if (self->ack_status == 1) {
             *response = self->received_response;
             *resp_len = self->received_response_len;
+            self->expected_msg_id = 0;
+            self->expected_type = 0;
             return ED_OK;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
     
-    ED_LOGE(TAG, "Command timeout (type=0x%02X)", type);
+    self->expected_msg_id = 0;
+    self->expected_type = 0;
     return ED_FAIL;
 }
 
@@ -130,7 +145,56 @@ static ed_err_t edv11p_send_command_and_wait_several_time(edv11p_t *self, uint8_
         ret = edv11p_send_command_and_wait(self, op, type, value, value_len, response, resp_len, timeout_ms);
         if (ret == ED_OK) break;
     }
+    if (ret != ED_OK) {
+        ED_LOGE(TAG, "Command timeout after %u attempt(s) (type=0x%02X)", (unsigned)retry_times, type);
+    }
     return ret;
+}
+
+static ed_err_t edv11p_get_value(edv11p_t *self, uint8_t type, uint8_t **response, uint16_t *resp_len)
+{
+    return edv11p_send_command_and_wait_several_time(self,
+                                                     EDV11P_PRO_OP_GET,
+                                                     type,
+                                                     NULL,
+                                                     0,
+                                                     response,
+                                                     resp_len,
+                                                     EDV11P_PRO_TIMEOUT_MS,
+                                                     EDV11P_PRO_RETRY_TIMES);
+}
+
+static ed_err_t edv11p_parse_area_list(const uint8_t *response,
+                                       uint16_t resp_len,
+                                       edv11p_area_t *areas,
+                                       uint8_t count,
+                                       uint8_t max_areas)
+{
+    uint16_t required_len;
+    uint8_t limit;
+    uint16_t idx = 0;
+
+    if (response == NULL || (count > 0U && areas == NULL)) {
+        return ED_FAIL;
+    }
+
+    required_len = (uint16_t)count * 13U;
+    if (resp_len < required_len) {
+        return ED_FAIL;
+    }
+
+    limit = (count < max_areas) ? count : max_areas;
+    for (uint8_t i = 0; i < limit; ++i) {
+        areas[i].id = response[idx++];
+        areas[i].x_min = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[idx] << 8) | response[idx + 1])); idx += 2;
+        areas[i].x_max = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[idx] << 8) | response[idx + 1])); idx += 2;
+        areas[i].y_min = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[idx] << 8) | response[idx + 1])); idx += 2;
+        areas[i].y_max = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[idx] << 8) | response[idx + 1])); idx += 2;
+        areas[i].min_height = (uint16_t)ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[idx] << 8) | response[idx + 1])); idx += 2;
+        areas[i].max_height = (uint16_t)ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[idx] << 8) | response[idx + 1])); idx += 2;
+    }
+
+    return ED_OK;
 }
 
 ed_err_t edv11p_data_handle(edv11p_t *self)
@@ -229,7 +293,10 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
     uint8_t *value   = &frame_buffer[10];
     
     /* 匹配待响应命令 (MSGID 一致则视为 ACK, 含 STATUS 回复) */
-    if (msg_id == self->expected_msg_id && self->expected_msg_id != 0) {
+    if (msg_id == self->expected_msg_id &&
+        self->expected_msg_id != 0 &&
+        op == EDV11P_PRO_OP_REPORT &&
+        type == self->expected_type) {
         self->ack_status = 1;
         if (self->response_buffer != NULL) {
             free(self->response_buffer);
@@ -294,7 +361,7 @@ ed_err_t edv11p_get_module_info(edv11p_t *self)
 {
     uint8_t *response;
     uint16_t resp_len;
-    ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_GET, EDV11P_PRO_TYPE_MODULE_INFO, NULL, 0, &response, &resp_len, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
+    ed_err_t ret = edv11p_get_value(self, EDV11P_PRO_TYPE_MODULE_INFO, &response, &resp_len);
     if (ret == ED_OK && resp_len >= 16) {
         memcpy(self->config.device_id, response, 9);
         self->config.device_id[9] = '\0';
@@ -305,6 +372,26 @@ ed_err_t edv11p_get_module_info(edv11p_t *self)
         return ED_OK;
     }
     return ED_FAIL;
+}
+
+ed_err_t edv11p_get_work_mode(edv11p_t *self, edv11p_work_mode_t *mode)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (mode == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_WORK_MODE, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 1U) {
+        return ED_FAIL;
+    }
+
+    *mode = (edv11p_work_mode_t)response[0];
+    self->config.work_mode = *mode;
+    return ED_OK;
 }
 
 ed_err_t edv11p_factory_reset(edv11p_t *self)
@@ -324,6 +411,26 @@ ed_err_t edv11p_set_work_mode(edv11p_t *self, edv11p_work_mode_t mode)
     ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET, EDV11P_PRO_TYPE_WORK_MODE, frame_buffer, 1, &response, &resp_len, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
     if (ret == ED_OK) self->config.work_mode = mode;
     return ret;
+}
+
+ed_err_t edv11p_get_install_height(edv11p_t *self, uint16_t *mm)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (mm == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_INSTALL_HEIGHT, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 2U) {
+        return ED_FAIL;
+    }
+
+    *mm = (uint16_t)ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[0] << 8) | response[1]));
+    self->config.install_height = *mm;
+    return ED_OK;
 }
 
 /**
@@ -347,6 +454,28 @@ ed_err_t edv11p_set_install_height(edv11p_t *self, uint16_t mm)
     return ret;
 }
 
+ed_err_t edv11p_get_detect_height(edv11p_t *self, uint16_t *min_mm, uint16_t *max_mm)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (min_mm == NULL || max_mm == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_DETECT_HEIGHT, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 4U) {
+        return ED_FAIL;
+    }
+
+    *min_mm = (uint16_t)ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[0] << 8) | response[1]));
+    *max_mm = (uint16_t)ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[2] << 8) | response[3]));
+    self->config.detect_height_min = *min_mm;
+    self->config.detect_height_max = *max_mm;
+    return ED_OK;
+}
+
 ed_err_t edv11p_set_detect_height(edv11p_t *self, uint16_t min_mm, uint16_t max_mm)
 {
     uint16_t min_proto = ED_RADAR_MM_TO_PROTO(min_mm);
@@ -364,6 +493,29 @@ ed_err_t edv11p_set_detect_height(edv11p_t *self, uint16_t min_mm, uint16_t max_
         self->config.detect_height_max = max_mm;
     }
     return ret;
+}
+
+ed_err_t edv11p_get_detect_range(edv11p_t *self, edv11p_detect_range_t *range)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (range == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_DETECT_RANGE, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 8U) {
+        return ED_FAIL;
+    }
+
+    range->x_min = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[0] << 8) | response[1]));
+    range->x_max = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[2] << 8) | response[3]));
+    range->y_min = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[4] << 8) | response[5]));
+    range->y_max = ED_RADAR_PROTO_TO_MM((int16_t)(((uint16_t)response[6] << 8) | response[7]));
+    self->config.detect_range = *range;
+    return ED_OK;
 }
 
 ed_err_t edv11p_set_detect_range(edv11p_t *self, edv11p_detect_range_t range)
@@ -388,6 +540,88 @@ ed_err_t edv11p_set_detect_range(edv11p_t *self, edv11p_detect_range_t range)
     return ret;
 }
 
+ed_err_t edv11p_get_report_freq(edv11p_t *self, uint16_t *period_ms)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    uint16_t protocol_period;
+    ed_err_t ret;
+
+    if (period_ms == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_REPORT_FREQ, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 2U) {
+        return ED_FAIL;
+    }
+
+    protocol_period = (uint16_t)(((uint16_t)response[0] << 8) | response[1]);
+    self->config.report_freq = protocol_period;
+    *period_ms = (uint16_t)(protocol_period * 50U);
+    return ED_OK;
+}
+
+ed_err_t edv11p_set_report_freq(edv11p_t *self, uint16_t period_ms)
+{
+    uint16_t protocol_period = (uint16_t)(period_ms / 50U);
+    uint8_t frame_buffer[2];
+    uint8_t *response;
+    uint16_t resp_len;
+
+    frame_buffer[0] = (protocol_period >> 8) & 0xFF;
+    frame_buffer[1] = protocol_period & 0xFF;
+
+    ed_err_t ret = edv11p_send_command_and_wait_several_time(self,
+                                                             EDV11P_PRO_OP_SET,
+                                                             EDV11P_PRO_TYPE_REPORT_FREQ,
+                                                             frame_buffer,
+                                                             sizeof(frame_buffer),
+                                                             &response,
+                                                             &resp_len,
+                                                             EDV11P_PRO_TIMEOUT_MS,
+                                                             EDV11P_PRO_RETRY_TIMES);
+    if (ret == ED_OK) {
+        self->config.report_freq = protocol_period;
+    }
+    return ret;
+}
+
+static ed_err_t edv11p_get_areas_generic(edv11p_t *self,
+                                         uint8_t type_count,
+                                         uint8_t type_cfg,
+                                         uint8_t *count,
+                                         edv11p_area_t *areas,
+                                         uint8_t max_areas)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    uint8_t actual_count;
+    ed_err_t ret;
+
+    if (count == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, type_count, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 1U) {
+        return ED_FAIL;
+    }
+
+    actual_count = response[0];
+    *count = actual_count;
+    if (actual_count == 0U) {
+        return ED_OK;
+    }
+
+    ret = edv11p_get_value(self, type_cfg, &response, &resp_len);
+    if (ret != ED_OK) {
+        return ED_FAIL;
+    }
+
+    return edv11p_parse_area_list(response, resp_len, areas, actual_count, max_areas);
+}
+
 static ed_err_t edv11p_set_areas_generic(edv11p_t *self, uint8_t type_count, uint8_t type_cfg, uint8_t count, edv11p_area_t *areas)
 {
     if (count > 10) count = 10;
@@ -397,9 +631,11 @@ static ed_err_t edv11p_set_areas_generic(edv11p_t *self, uint8_t type_count, uin
     uint16_t rlen;
     ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET, type_count, c_buf, 1, &resp, &rlen, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
     if (ret != ED_OK) return ret;
-    
+
+    vTaskDelay(pdMS_TO_TICKS(100));
+
     if (count == 0) return ED_OK;
-    
+
     // Set configs
     uint16_t buf_len = count * 13; // 13 bytes per area
     uint8_t *buf = (uint8_t *)malloc(buf_len);
@@ -437,6 +673,26 @@ ed_err_t edv11p_set_induct_areas(edv11p_t *self, uint8_t count, edv11p_area_t *a
     return ret;
 }
 
+ed_err_t edv11p_get_induct_areas(edv11p_t *self, uint8_t *count, edv11p_area_t *areas, uint8_t max_areas)
+{
+    ed_err_t ret = edv11p_get_areas_generic(self,
+                                            EDV11P_PRO_TYPE_INDUCT_AREA_COUNT,
+                                            EDV11P_PRO_TYPE_INDUCT_AREA_SET,
+                                            count,
+                                            areas,
+                                            max_areas);
+    if (ret == ED_OK) {
+        self->config.induct_area_count = *count;
+        if (areas != NULL) {
+            uint8_t limit = (*count < max_areas) ? *count : max_areas;
+            for (uint8_t i = 0; i < limit; ++i) {
+                self->config.induct_areas[i] = areas[i];
+            }
+        }
+    }
+    return ret;
+}
+
 ed_err_t edv11p_set_shield_areas(edv11p_t *self, uint8_t count, edv11p_area_t *areas)
 {
     ed_err_t ret = edv11p_set_areas_generic(self, EDV11P_PRO_TYPE_SHIELD_AREA_COUNT, EDV11P_PRO_TYPE_SHIELD_AREA_SET, count, areas);
@@ -447,6 +703,52 @@ ed_err_t edv11p_set_shield_areas(edv11p_t *self, uint8_t count, edv11p_area_t *a
         }
     }
     return ret;
+}
+
+ed_err_t edv11p_get_shield_areas(edv11p_t *self, uint8_t *count, edv11p_area_t *areas, uint8_t max_areas)
+{
+    ed_err_t ret = edv11p_get_areas_generic(self,
+                                            EDV11P_PRO_TYPE_SHIELD_AREA_COUNT,
+                                            EDV11P_PRO_TYPE_SHIELD_AREA_SET,
+                                            count,
+                                            areas,
+                                            max_areas);
+    if (ret == ED_OK) {
+        self->config.shield_area_count = *count;
+        if (areas != NULL) {
+            uint8_t limit = (*count < max_areas) ? *count : max_areas;
+            for (uint8_t i = 0; i < limit; ++i) {
+                self->config.shield_areas[i] = areas[i];
+            }
+        }
+    }
+    return ret;
+}
+
+ed_err_t edv11p_get_sensitivity(edv11p_t *self, uint8_t *motion, uint8_t *presence)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (motion == NULL || presence == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_SENSITIVITY_MOTION, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 1U) {
+        return ED_FAIL;
+    }
+    *motion = response[0];
+    self->config.sensitivity_motion = *motion;
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_SENSITIVITY_PRESENCE, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 1U) {
+        return ED_FAIL;
+    }
+    *presence = response[0];
+    self->config.sensitivity_presence = *presence;
+    return ED_OK;
 }
 
 ed_err_t edv11p_set_sensitivity(edv11p_t *self, uint8_t motion, uint8_t presence)
@@ -466,6 +768,26 @@ ed_err_t edv11p_set_sensitivity(edv11p_t *self, uint8_t motion, uint8_t presence
     return ret;
 }
 
+ed_err_t edv11p_get_target_missing_delay(edv11p_t *self, uint16_t *delay_s)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (delay_s == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_TARGET_MISSING_DELAY, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 2U) {
+        return ED_FAIL;
+    }
+
+    *delay_s = (uint16_t)(((uint16_t)response[0] << 8) | response[1]);
+    self->config.target_missing_delay = *delay_s;
+    return ED_OK;
+}
+
 ed_err_t edv11p_set_target_missing_delay(edv11p_t *self, uint16_t delay_s)
 {
     if (delay_s < 2) delay_s = 2;
@@ -479,6 +801,26 @@ ed_err_t edv11p_set_target_missing_delay(edv11p_t *self, uint16_t delay_s)
     return ret;
 }
 
+ed_err_t edv11p_get_presence_switch(edv11p_t *self, uint8_t *enable)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    ed_err_t ret;
+
+    if (enable == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_get_value(self, EDV11P_PRO_TYPE_PRESENCE_SWITCH, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 1U) {
+        return ED_FAIL;
+    }
+
+    *enable = response[0];
+    self->config.presence_switch = *enable;
+    return ED_OK;
+}
+
 ed_err_t edv11p_set_presence_switch(edv11p_t *self, uint8_t enable)
 {
     uint8_t buf[1] = {enable ? 1 : 0};
@@ -487,6 +829,92 @@ ed_err_t edv11p_set_presence_switch(edv11p_t *self, uint8_t enable)
     ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET, EDV11P_PRO_TYPE_PRESENCE_SWITCH, buf, 1, &resp, &rlen, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
     if (ret == ED_OK) self->config.presence_switch = buf[0];
     return ret;
+}
+
+ed_err_t edv11p_enter_self_learning(edv11p_t *self, uint16_t duration_seconds)
+{
+    uint8_t buf[2];
+    uint8_t *resp;
+    uint16_t rlen;
+
+    if (duration_seconds < 30U) {
+        duration_seconds = 30U;
+    }
+
+    buf[0] = (duration_seconds >> 8) & 0xFF;
+    buf[1] = duration_seconds & 0xFF;
+
+    return edv11p_send_command_and_wait_several_time(self,
+                                                     EDV11P_PRO_OP_SET,
+                                                     EDV11P_PRO_TYPE_ENTER_AUTO_LEARN,
+                                                     buf,
+                                                     sizeof(buf),
+                                                     &resp,
+                                                     &rlen,
+                                                     EDV11P_PRO_TIMEOUT_MS,
+                                                     EDV11P_PRO_RETRY_TIMES);
+}
+
+ed_err_t edv11p_exit_self_learning(edv11p_t *self, uint8_t save)
+{
+    uint8_t buf[1];
+    uint8_t *resp;
+    uint16_t rlen;
+
+    buf[0] = save ? 1U : 2U;
+    return edv11p_send_command_and_wait_several_time(self,
+                                                     EDV11P_PRO_OP_SET,
+                                                     EDV11P_PRO_TYPE_EXIT_AUTO_LEARN,
+                                                     buf,
+                                                     sizeof(buf),
+                                                     &resp,
+                                                     &rlen,
+                                                     EDV11P_PRO_TIMEOUT_MS,
+                                                     EDV11P_PRO_RETRY_TIMES);
+}
+
+ed_err_t edv11p_restore_self_learning(edv11p_t *self)
+{
+    uint8_t buf[1] = {1};
+    uint8_t *resp;
+    uint16_t rlen;
+
+    return edv11p_send_command_and_wait_several_time(self,
+                                                     EDV11P_PRO_OP_SET,
+                                                     EDV11P_PRO_TYPE_REVERT_AUTO_LEARN,
+                                                     buf,
+                                                     sizeof(buf),
+                                                     &resp,
+                                                     &rlen,
+                                                     EDV11P_PRO_TIMEOUT_MS,
+                                                     EDV11P_PRO_RETRY_TIMES);
+}
+
+ed_err_t edv11p_get_self_learning_status(edv11p_t *self, uint16_t *remaining_seconds)
+{
+    uint8_t *resp;
+    uint16_t rlen;
+    ed_err_t ret;
+
+    if (remaining_seconds == NULL) {
+        return ED_FAIL;
+    }
+
+    ret = edv11p_send_command_and_wait_several_time(self,
+                                                    EDV11P_PRO_OP_GET,
+                                                    EDV11P_PRO_TYPE_QUERY_AUTO_LEARN,
+                                                    NULL,
+                                                    0,
+                                                    &resp,
+                                                    &rlen,
+                                                    EDV11P_PRO_TIMEOUT_MS,
+                                                    EDV11P_PRO_RETRY_TIMES);
+    if (ret != ED_OK || rlen < 2U) {
+        return ED_FAIL;
+    }
+
+    *remaining_seconds = (uint16_t)(((uint16_t)resp[0] << 8) | resp[1]);
+    return ED_OK;
 }
 
 #endif

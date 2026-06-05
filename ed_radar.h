@@ -58,8 +58,8 @@ extern "C" {
 #endif
 
 /* --------------------------------------------------------------------------
- * 协议层单位转换 (Kconfig: ED_RADAR_PROTO_UNIT)
- * 协议层统一用宏转换，app/事件层始终为 mm
+ * 雷达模组串口协议单位转换 (Kconfig: ED_RADAR_PROTO_UNIT)
+ * 这里只用于驱动与雷达模组之间的协议编解码，app/事件/对外协议层统一保持 mm。
  * -------------------------------------------------------------------------- */
 #ifdef CONFIG_ED_RADAR_PROTO_UNIT_IS_CM
     /* 雷达协议用 cm → app 用 mm: 协议值 * 10 = mm, app mm / 10 = 协议 cm */
@@ -134,7 +134,6 @@ typedef struct {
     int      pin_tx;            /**< GPIO pin for UART TX.                      */
     int      pin_rx;            /**< GPIO pin for UART RX.                      */
     int      pin_en;            /**< GPIO pin for radar enable.                 */
-    int      pin_presence;      /**< GPIO pin for presence level input.         */
     int      baudrate;          /**< UART baud rate.                            */
     int      buffer_size;       /**< UART RX/TX buffer size in bytes.           */
 } ed_radar_config_t;
@@ -182,6 +181,7 @@ ed_err_t ed_radar_data_handle(ed_radar_obj_t *obj);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_get_module_info(ed_radar_obj_t *obj);
+ed_err_t ed_radar_get_work_mode(ed_radar_obj_t *obj, uint8_t *mode);
 
 /**
  * @brief Reset radar to factory defaults
@@ -197,6 +197,8 @@ ed_err_t ed_radar_factory_reset(ed_radar_obj_t *obj);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_work_mode(ed_radar_obj_t *obj, uint8_t mode);
+ed_err_t ed_radar_get_report_freq(ed_radar_obj_t *obj, uint16_t *period_ms);
+ed_err_t ed_radar_set_report_freq(ed_radar_obj_t *obj, uint16_t period_ms);
 
 /**
  * @brief Set radar installation height (Z-axis)
@@ -205,6 +207,7 @@ ed_err_t ed_radar_set_work_mode(ed_radar_obj_t *obj, uint8_t mode);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_install_height(ed_radar_obj_t *obj, uint16_t mm);
+ed_err_t ed_radar_get_install_height(ed_radar_obj_t *obj, uint16_t *mm);
 
 /**
  * @brief Set radar detection height range
@@ -214,6 +217,7 @@ ed_err_t ed_radar_set_install_height(ed_radar_obj_t *obj, uint16_t mm);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_detect_height(ed_radar_obj_t *obj, uint16_t min_mm, uint16_t max_mm);
+ed_err_t ed_radar_get_detect_height(ed_radar_obj_t *obj, uint16_t *min_mm, uint16_t *max_mm);
 
 /**
  * @brief Set radar detection spatial range
@@ -222,6 +226,7 @@ ed_err_t ed_radar_set_detect_height(ed_radar_obj_t *obj, uint16_t min_mm, uint16
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_detect_range(ed_radar_obj_t *obj, ed_radar_detect_range_t *range);
+ed_err_t ed_radar_get_detect_range(ed_radar_obj_t *obj, ed_radar_detect_range_t *range);
 
 /**
  * @brief Set multiple shield (ignore) areas
@@ -231,6 +236,7 @@ ed_err_t ed_radar_set_detect_range(ed_radar_obj_t *obj, ed_radar_detect_range_t 
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_shield_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_area_t *areas);
+ed_err_t ed_radar_get_shield_areas(ed_radar_obj_t *obj, uint8_t *count, ed_radar_area_t *areas, uint8_t max_areas);
 
 /**
  * @brief Set multiple induction (focus) areas
@@ -240,6 +246,7 @@ ed_err_t ed_radar_set_shield_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_induct_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_area_t *areas);
+ed_err_t ed_radar_get_induct_areas(ed_radar_obj_t *obj, uint8_t *count, ed_radar_area_t *areas, uint8_t max_areas);
 
 /**
  * @brief Set target missing detection delay time
@@ -248,6 +255,7 @@ ed_err_t ed_radar_set_induct_areas(ed_radar_obj_t *obj, uint8_t count, ed_radar_
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_detect_delay_time(ed_radar_obj_t *obj, uint16_t delay_seconds);
+ed_err_t ed_radar_get_detect_delay_time(ed_radar_obj_t *obj, uint16_t *delay_seconds);
 
 /**
  * @brief Trigger automatic height measurement
@@ -264,6 +272,7 @@ ed_err_t ed_radar_trigger_auto_measure_height(ed_radar_obj_t *obj);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_sensitivity(ed_radar_obj_t *obj, uint8_t motion, uint8_t presence);
+ed_err_t ed_radar_get_sensitivity(ed_radar_obj_t *obj, uint8_t *motion, uint8_t *presence);
 
 
 typedef void (*ed_radar_raw_rx_cb_t)(const uint8_t *data, uint16_t len, void *user_ctx);
