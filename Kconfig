@@ -62,16 +62,12 @@ config RADAR_PIN_EN
     help
         GPIO pin for radar EN.
 
-
-choice CHOICE_ED_RADAR_TYPE
-    prompt "Select ED_RADAR model"
-    default ED_RADAR_DEVICE_EDQ152
+config RADAR_PIN_PRESENCE
+    int "Radar presence status pin"
+    default -1
+    range -1 39
     help
-        Select the device type to use
-
-    config ED_RADAR_DEVICE_UNKNOW
-        bool "UNKNOW"
-    config ED_RADAR_DEVICE_EDQ152
+        GPIO pin for radar presence level input. Set to -1 if not used.
         bool "EDQ152"
     config ED_RADAR_DEVICE_EDQ152_LP
         bool "EDQ152_LP"
@@ -89,9 +85,10 @@ config RADAR_PIN_PRESENCE
     depends on ED_RADAR_DEVICE_EDQ152_LP || ED_RADAR_DEVICE_EDV163_ASCII
     default 8 if ED_RADAR_DEVICE_EDQ152_LP
     default 9 if ED_RADAR_DEVICE_EDV163_ASCII
-    range 0 39
+    default -1
+    range -1 39
     help
-        GPIO pin for radar presence level input.
+        GPIO pin for radar presence level input. Set to -1 if not used.
 
 config RADAR_DEVICE
     int

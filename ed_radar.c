@@ -1170,6 +1170,10 @@ uint8_t ed_radar_get_presence(ed_radar_obj_t *obj)
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
         case ED_RADAR_DEVICE_EDV11P: {
             edv11p_t *edv11p = (edv11p_t *)obj->ctx;
+            /* 检查 fall_state 存在标志 */
+            if (edv11p->data.fall_state.presence) {
+                return 1;
+            }
             /* 遍历所有感应区，任一感应区内存在目标即为有人 */
             for (uint8_t a = 0; a < edv11p->data.area_count && a < 10; a++) {
                 if (edv11p->data.areas[a].target_count > 0) {
