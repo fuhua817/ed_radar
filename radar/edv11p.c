@@ -643,12 +643,12 @@ static ed_err_t edv11p_set_areas_generic(edv11p_t *self, uint8_t type_count, uin
     int idx = 0;
     for (int i = 0; i < count; i++) {
         buf[idx++] = areas[i].id;
-        int16_t xmin = areas[i].x_min / 10;
-        int16_t xmax = areas[i].x_max / 10;
-        int16_t ymin = areas[i].y_min / 10;
-        int16_t ymax = areas[i].y_max / 10;
-        uint16_t hmin = areas[i].min_height / 10;
-        uint16_t hmax = areas[i].max_height / 10;
+        int16_t xmin = ED_RADAR_MM_TO_PROTO(areas[i].x_min);
+        int16_t xmax = ED_RADAR_MM_TO_PROTO(areas[i].x_max);
+        int16_t ymin = ED_RADAR_MM_TO_PROTO(areas[i].y_min);
+        int16_t ymax = ED_RADAR_MM_TO_PROTO(areas[i].y_max);
+        uint16_t hmin = (uint16_t)ED_RADAR_MM_TO_PROTO(areas[i].min_height);
+        uint16_t hmax = (uint16_t)ED_RADAR_MM_TO_PROTO(areas[i].max_height);
         buf[idx++] = (xmin >> 8) & 0xFF; buf[idx++] = xmin & 0xFF;
         buf[idx++] = (xmax >> 8) & 0xFF; buf[idx++] = xmax & 0xFF;
         buf[idx++] = (ymin >> 8) & 0xFF; buf[idx++] = ymin & 0xFF;
