@@ -15,16 +15,17 @@ config RADAR_SOFT_SERIAL_ENABLE
     help
         Use software UART for radar communication. This affects BER, recommend 9600 baud or disabled.
 
-choice  CHOICE_RADAR_UART_NUM 
+choice  CHOICE_RADAR_UART_NUM
     prompt "Select radar UART number"
     depends on !RADAR_SOFT_SERIAL_ENABLE
-    default UART_NUM_1
+    default UART_NUM_1 if ED_BOARD_HW_V1_0_20260530
+    default UART_NUM_2 if ED_BOARD_HW_V1_0_20260625
     config UART_NUM_0
         bool "UART0"
     config UART_NUM_1
         bool "UART1"
     config UART_NUM_2
-        bool "UART2"
+        bool "UART2 (LP_UART on ESP32-C6)"
     config UART_NUM_3
         bool "UART3"
 endchoice
@@ -43,21 +44,24 @@ config RADAR_USE_SOFT_SERIAL
 
 config RADAR_PIN_TX
     int "Radar UART TX pin"
-    default 4
+    default 20 if ED_BOARD_HW_V1_0_20260530
+    default 5  if ED_BOARD_HW_V1_0_20260625
     range 0 39
     help
         GPIO pin for radar TX.
 
 config RADAR_PIN_RX
     int "Radar UART RX pin"
-    default 6
+    default 21 if ED_BOARD_HW_V1_0_20260530
+    default 4  if ED_BOARD_HW_V1_0_20260625
     range 0 39
     help
         GPIO pin for radar RX.
 
 config RADAR_PIN_EN
     int "Radar enable pin"
-    default 3
+    default 7 if ED_BOARD_HW_V1_0_20260530
+    default 7 if ED_BOARD_HW_V1_0_20260625
     range 0 39
     help
         GPIO pin for radar EN.
