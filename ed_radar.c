@@ -82,7 +82,8 @@ static void ed_radar_log_rx_frame(const uint8_t *data, uint16_t len)
         snprintf(hex + log_len * 3, sizeof(hex) - log_len * 3, "...");
     }
 
-    ED_LOGI(TAG, "RX[%u]: %s", (unsigned)len, hex);
+    /* RX 原始帧为高频调试信息，降为 DEBUG 级别避免刷屏 */
+    ED_LOGD(TAG, "RX[%u]: %s", (unsigned)len, hex);
 }
 
 /**
