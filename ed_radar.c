@@ -1006,6 +1006,58 @@ ed_err_t ed_radar_set_presence_switch(ed_radar_obj_t *obj, uint8_t enable)
     }
 }
 
+ed_err_t ed_radar_set_tx_power(ed_radar_obj_t *obj, uint8_t level)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_tx_power((edv11p_t*)obj->ctx, level);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_tx_power not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_tx_power(ed_radar_obj_t *obj, uint8_t *level)
+{
+    if (!obj || !obj->ctx || !level) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_tx_power((edv11p_t*)obj->ctx, level);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_tx_power not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_set_target_missing_delay(ed_radar_obj_t *obj, uint16_t delay_s)
+{
+    if (!obj || !obj->ctx) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_set_target_missing_delay((edv11p_t*)obj->ctx, delay_s);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_set_target_missing_delay not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
+ed_err_t ed_radar_get_target_missing_delay(ed_radar_obj_t *obj, uint16_t *delay_s)
+{
+    if (!obj || !obj->ctx || !delay_s) return ED_FAIL;
+    switch(obj->config.type) {
+#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV11P)
+        case ED_RADAR_DEVICE_EDV11P: return edv11p_get_target_missing_delay((edv11p_t*)obj->ctx, delay_s);
+#endif
+        default:
+            ED_LOGE(TAG, "ed_radar_get_target_missing_delay not supported for device %lu", obj->config.type);
+            return ED_FAIL;
+    }
+}
+
 /**
  * @brief Set trigger mode (e.g. strong/weak mode)
  * @param obj Pointer to radar object

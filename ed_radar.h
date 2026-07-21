@@ -315,6 +315,10 @@ ed_err_t ed_radar_force_no_person(ed_radar_obj_t *obj);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_presence_switch(ed_radar_obj_t *obj, uint8_t enable);
+ed_err_t ed_radar_set_tx_power(ed_radar_obj_t *obj, uint8_t level);
+ed_err_t ed_radar_get_tx_power(ed_radar_obj_t *obj, uint8_t *level);
+ed_err_t ed_radar_set_target_missing_delay(ed_radar_obj_t *obj, uint16_t delay_s);
+ed_err_t ed_radar_get_target_missing_delay(ed_radar_obj_t *obj, uint16_t *delay_s);
 
 /**
  * @brief Set trigger mode (e.g. strong/weak mode)

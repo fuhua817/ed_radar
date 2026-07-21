@@ -60,6 +60,7 @@ typedef enum {
     EDV11P_PRO_TYPE_TARGET_MISSING_DELAY  = 0x29, /**< 目标消失延时 */
     EDV11P_PRO_TYPE_PRESENCE_SWITCH       = 0x2A, /**< 存在开关 */
     EDV11P_PRO_TYPE_FACTORY_RESET         = 0x2F, /**< 出厂设置状态 */
+    EDV11P_PRO_TYPE_TX_POWER              = 0x40, /**< Tx发射功率 1=12dBm 2=14dBm 3=15dBm 4=16dBm */
     EDV11P_PRO_TYPE_ENTER_AUTO_LEARN      = 0x30, /**< 进入自学习 */
     EDV11P_PRO_TYPE_EXIT_AUTO_LEARN       = 0x31, /**< 退出自学习 */
     EDV11P_PRO_TYPE_REVERT_AUTO_LEARN     = 0x32, /**< 恢复自学习前参数 */
@@ -68,8 +69,18 @@ typedef enum {
     EDV11P_PRO_TYPE_REPORT_FALL           = 0x72, /**< 跌倒上报 */
     EDV11P_PRO_TYPE_OTA_VERSION           = 0x80, /**< 从机版本(OTA) */
     EDV11P_PRO_TYPE_OTA_SYNC_MTU          = 0x81, /**< 同步MTU(OTA) */
-    EDV11P_PRO_TYPE_OTA_NOTIFY            = 0x82  /**< OTA通知 */
+    EDV11P_PRO_TYPE_OTA_NOTIFY            = 0x82, /**< OTA通知 */
+    EDV11P_PRO_TYPE_OTA_FW_REQUEST        = 0x83, /**< OTA固件内容请求(雷达主动发起) */
+    EDV11P_PRO_TYPE_OTA_UPGRADE_RESULT    = 0x84  /**< OTA升级结果上报 */
 } edv11p_type_t;
+
+#define EDV11P_OTA_RESULT_SUCCESS  0x01U  /**< OTA升级成功 */
+#define EDV11P_OTA_RESULT_FAIL     0x00U  /**< OTA升级失败 */
+
+/** OTA数据回调: 雷达请求offset处的固件数据, 最多max_len, 实际写入out_len */
+typedef ed_err_t (*edv11p_ota_data_cb_t)(uint32_t offset, uint8_t *data, uint16_t max_len, uint16_t *out_len, void *user_ctx);
+/** OTA结果回调: 雷达上报升级结果 */
+typedef void (*edv11p_ota_result_cb_t)(uint8_t result, void *user_ctx);
 
 /* 雷达工作模式 */
 typedef enum {
@@ -168,6 +179,7 @@ typedef struct {
     
     uint16_t  target_missing_delay;  /**< 目标消失延时 s */
     uint8_t   presence_switch;       /**< 存在开关 0:关闭 1:打开 */
+    uint8_t   tx_power;              /**< Tx发射功率 1=12dBm 2=14dBm 3=15dBm 4=16dBm */
 } __attribute__((packed)) edv11p_config_t;
 
 /* EDV11P 雷达实例 */
@@ -182,6 +194,11 @@ typedef struct {
     uint8_t            expected_type;         /**< 等待响应的 TLV 类型 */
     uint8_t            ack_status;            /**< ACK状态标志 */
     void              *tx_mutex;              /**< 发送互斥锁句柄 */
+
+    /* OTA 回调 */
+    edv11p_ota_data_cb_t   ota_data_cb;       /**< OTA固件数据回调 */
+    edv11p_ota_result_cb_t ota_result_cb;     /**< OTA升级结果回调 */
+    void                  *ota_user_ctx;       /**< OTA回调用户上下文 */
 } __attribute__((packed)) edv11p_t;
 
 extern const edv11p_t edv11p_default_config;
@@ -210,7 +227,16 @@ ed_err_t  edv11p_get_target_missing_delay(edv11p_t *self, uint16_t *delay_s);
 ed_err_t  edv11p_set_target_missing_delay(edv11p_t *self, uint16_t delay_s);
 ed_err_t  edv11p_get_presence_switch(edv11p_t *self, uint8_t *enable);
 ed_err_t  edv11p_set_presence_switch(edv11p_t *self, uint8_t enable);
+ed_err_t  edv11p_get_tx_power(edv11p_t *self, uint8_t *level);
+ed_err_t  edv11p_set_tx_power(edv11p_t *self, uint8_t level);
 ed_err_t  edv11p_enter_self_learning(edv11p_t *self, uint16_t duration_seconds);
+
+/* OTA */
+ed_err_t  edv11p_get_ota_version(edv11p_t *self, uint16_t *sw_id);
+ed_err_t  edv11p_set_ota_mtu(edv11p_t *self, uint16_t host_mtu, uint16_t *slave_mtu);
+ed_err_t  edv11p_set_ota_notify(edv11p_t *self, uint16_t sw_id, uint32_t fw_size, uint32_t crc32);
+void      edv11p_set_ota_data_callback(edv11p_t *self, edv11p_ota_data_cb_t cb, void *user_ctx);
+void      edv11p_set_ota_result_callback(edv11p_t *self, edv11p_ota_result_cb_t cb, void *user_ctx);
 ed_err_t  edv11p_exit_self_learning(edv11p_t *self, uint8_t save);
 ed_err_t  edv11p_restore_self_learning(edv11p_t *self);
 ed_err_t  edv11p_get_self_learning_status(edv11p_t *self, uint16_t *remaining_seconds);

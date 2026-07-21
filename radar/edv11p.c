@@ -22,12 +22,13 @@ const edv11p_t edv11p_default_config = {
         .detect_height_min = 500,
         .detect_height_max = 2500,
         .install_height = 3000,
-        .sensitivity_motion = 5,
-        .sensitivity_presence = 5,
+        .sensitivity_motion = 10,
+        .sensitivity_presence = 10,
         .induct_area_count = 1,
         .shield_area_count = 0,
-        .target_missing_delay = 5,
+        .target_missing_delay = 6,
         .presence_switch = 1,
+        .tx_power = 4,  /* 16dBm */
         .induct_areas = {
             {
                 .id = 1,
@@ -101,7 +102,15 @@ static int edv11p_pack_frame(uint16_t msg_id, uint8_t op, uint8_t type, const ui
 static ed_err_t edv11p_send_command_and_wait(edv11p_t *self, uint8_t op, uint8_t type, const uint8_t *value, uint16_t value_len, uint8_t **response, uint16_t *resp_len, uint32_t timeout_ms)
 {
     if (self == NULL) return ED_FAIL;
-    
+
+    /* 多任务互斥: 防止 expected_msg_id 被其他任务覆盖导致超时 */
+    if (self->tx_mutex == NULL) {
+        self->tx_mutex = xSemaphoreCreateMutex();
+    }
+    if (xSemaphoreTake(self->tx_mutex, pdMS_TO_TICKS(timeout_ms)) != pdTRUE) {
+        return ED_FAIL;
+    }
+
     uint8_t frame_buffer[EDV11P_PRO_MAX_FRAME_LEN];
     self->msg_id_counter++;
     uint16_t msg_id = self->msg_id_counter;
@@ -118,9 +127,12 @@ static ed_err_t edv11p_send_command_and_wait(edv11p_t *self, uint8_t op, uint8_t
     ed_err_t err = ed_radar_send_data(frame_buffer, packed_len);
     if (err != ED_OK) {
         ED_LOGE(TAG, "UART TX FAILED");
+        self->expected_msg_id = 0;
+        self->expected_type = 0;
+        xSemaphoreGive(self->tx_mutex);
         return err;
     }
-    
+
     uint32_t start_time = xTaskGetTickCount() * portTICK_PERIOD_MS;
     while ((xTaskGetTickCount() * portTICK_PERIOD_MS - start_time) < timeout_ms) {
         if (self->ack_status == 1) {
@@ -128,13 +140,15 @@ static ed_err_t edv11p_send_command_and_wait(edv11p_t *self, uint8_t op, uint8_t
             *resp_len = self->received_response_len;
             self->expected_msg_id = 0;
             self->expected_type = 0;
+            xSemaphoreGive(self->tx_mutex);
             return ED_OK;
         }
         vTaskDelay(pdMS_TO_TICKS(10));
     }
-    
+
     self->expected_msg_id = 0;
     self->expected_type = 0;
+    xSemaphoreGive(self->tx_mutex);
     return ED_FAIL;
 }
 
@@ -344,16 +358,69 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                 ED_LOGD(TAG, "STATUS target: area=%u, targets=%u", aid, area->target_count);
                 self->data.area_count++;
             }
-            ED_LOGI(TAG, "STATUS target report: %u areas, %u total targets", self->data.area_count, total_targets);
+            {
+                static uint8_t _last_areas, _last_targets;
+                static uint16_t _last_msg;
+                if (_last_areas != self->data.area_count ||
+                    _last_targets != total_targets ||
+                    msg_id < _last_msg) {
+                    ED_LOGI(TAG, "STATUS target: msg=%u areas=%u targets=%u", msg_id, self->data.area_count, total_targets);
+                    _last_areas = self->data.area_count;
+                    _last_targets = total_targets;
+                    _last_msg = msg_id;
+                }
+            }
         } else if (type == EDV11P_PRO_TYPE_REPORT_FALL) {
             if (tlv_len >= 2) {
+                static uint8_t _last_p, _last_f;
+                static uint16_t _last_m, _heartbeat;
                 self->data.fall_state.presence = value[0];
                 self->data.fall_state.fall_state = value[1];
-                ED_LOGI(TAG, "STATUS fall: presence=%u, fall=%u", value[0], value[1]);
+                /* 跌倒模式不发送 REPORT_TARGET, 清空 area 避免残留旧目标数据 */
+                self->data.area_count = 0;
+                if (_last_p != value[0] || _last_f != value[1] || msg_id < _last_m) {
+                    ED_LOGI(TAG, "STATUS fall: msg=%u p=%u f=%u", msg_id, value[0], value[1]);
+                    _last_p = value[0]; _last_f = value[1]; _last_m = msg_id;
+                    _heartbeat = 0;
+                } else if (++_heartbeat >= 60) {
+                    ED_LOGI(TAG, "STATUS fall: msg=%u p=%u f=%u (heartbeat)", msg_id, value[0], value[1]);
+                    _heartbeat = 0;
+                }
             }
         }
     }
-    
+
+    /* OTA: 雷达主动请求固件数据 (GET 0x83) */
+    if (op == EDV11P_PRO_OP_GET && type == EDV11P_PRO_TYPE_OTA_FW_REQUEST) {
+        if (self->ota_data_cb && tlv_len >= 4U) {
+            uint32_t offset = ((uint32_t)value[0] << 24) | ((uint32_t)value[1] << 16) |
+                              ((uint32_t)value[2] << 8) | value[3];
+            uint8_t fw_data[512];
+            uint16_t fw_len = 0;
+            ed_err_t cb_ret = self->ota_data_cb(offset, fw_data, sizeof(fw_data), &fw_len, self->ota_user_ctx);
+            if (cb_ret == ED_OK && fw_len > 0U) {
+                /* OTA流控: send后等300ms让雷达写flash, 雷达不回报文但等待提供流控 */
+                self->msg_id_counter++;
+                edv11p_send_command_and_wait_several_time(self,
+                    EDV11P_PRO_OP_REPORT, EDV11P_PRO_TYPE_OTA_FW_REQUEST,
+                    fw_data, fw_len, NULL, NULL, 300U, 1U);
+            } else {
+                self->msg_id_counter++;
+                edv11p_send_command_and_wait_several_time(self,
+                    EDV11P_PRO_OP_REPORT, EDV11P_PRO_TYPE_OTA_FW_REQUEST,
+                    NULL, 0U, NULL, NULL, 300U, 1U);
+            }
+        }
+    }
+
+    /* OTA: 雷达上报升级结果 (REPORT 0x84) */
+    if ((op == EDV11P_PRO_OP_REPORT || op == EDV11P_PRO_OP_STATUS) &&
+        type == EDV11P_PRO_TYPE_OTA_UPGRADE_RESULT) {
+        if (self->ota_result_cb && tlv_len >= 1U) {
+            self->ota_result_cb(value[0], self->ota_user_ctx);
+        }
+    }
+
     return ED_OK;
 }
 
@@ -831,28 +898,113 @@ ed_err_t edv11p_set_presence_switch(edv11p_t *self, uint8_t enable)
     return ret;
 }
 
-ed_err_t edv11p_enter_self_learning(edv11p_t *self, uint16_t duration_seconds)
+ed_err_t edv11p_get_tx_power(edv11p_t *self, uint8_t *level)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    if (!self || !level) return ED_ERR_INVALID_ARG;
+    ed_err_t ret = edv11p_get_value(self, EDV11P_PRO_TYPE_TX_POWER, &response, &resp_len);
+    if (ret != ED_OK || resp_len < 1U) return ED_FAIL;
+    *level = response[0];
+    self->config.tx_power = *level;
+    return ED_OK;
+}
+
+ed_err_t edv11p_set_tx_power(edv11p_t *self, uint8_t level)
+{
+    uint8_t buf[1];
+    uint8_t *resp;
+    uint16_t rlen;
+    if (!self) return ED_ERR_INVALID_ARG;
+    if (level < 1U || level > 4U) return ED_ERR_INVALID_ARG;
+    buf[0] = level;
+    ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET, EDV11P_PRO_TYPE_TX_POWER, buf, 1, &resp, &rlen, EDV11P_PRO_TIMEOUT_MS, EDV11P_PRO_RETRY_TIMES);
+    if (ret == ED_OK) self->config.tx_power = buf[0];
+    return ret;
+}
+
+/* ── OTA ── */
+ed_err_t edv11p_get_ota_version(edv11p_t *self, uint16_t *sw_id)
+{
+    uint8_t *response;
+    uint16_t resp_len;
+    if (!self || !sw_id) return ED_ERR_INVALID_ARG;
+    ed_err_t ret = edv11p_get_value(self, EDV11P_PRO_TYPE_OTA_VERSION, &response, &resp_len);
+    if (ret != ED_OK) return ED_FAIL;
+    /* 协议格式: [hw_ver 2B][sw_id 2B][proto_ver 2B] = 6B */
+    {
+        char _h[64]; int _p = 0;
+        for (uint16_t i = 0; i < resp_len && _p < (int)sizeof(_h)-4; i++)
+            _p += snprintf(_h + _p, sizeof(_h) - _p, "%02X ", response[i]);
+        ED_LOGI(TAG, "OTA version resp[%u]: %s", resp_len, _h);
+    }
+    if (resp_len >= 6U) {
+        uint16_t hw = (uint16_t)(((uint16_t)response[0] << 8) | response[1]);
+        uint16_t sw = (uint16_t)(((uint16_t)response[2] << 8) | response[3]);
+        uint16_t pv = (uint16_t)(((uint16_t)response[4] << 8) | response[5]);
+        ED_LOGI(TAG, "OTA version: hw=0x%04X sw=0x%04X proto=0x%04X", hw, sw, pv);
+        *sw_id = sw;
+    } else if (resp_len >= 2U) {
+        *sw_id = (uint16_t)(((uint16_t)response[0] << 8) | response[1]);
+        ED_LOGI(TAG, "OTA version (short): sw_id=0x%04X", *sw_id);
+    } else {
+        return ED_FAIL;
+    }
+    return ED_OK;
+}
+
+ed_err_t edv11p_set_ota_mtu(edv11p_t *self, uint16_t host_mtu, uint16_t *slave_mtu)
 {
     uint8_t buf[2];
     uint8_t *resp;
     uint16_t rlen;
+    if (!self) return ED_ERR_INVALID_ARG;
+    buf[0] = (uint8_t)((host_mtu >> 8) & 0xFFU);
+    buf[1] = (uint8_t)(host_mtu & 0xFFU);
+    ed_err_t ret = edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET,
+        EDV11P_PRO_TYPE_OTA_SYNC_MTU, buf, 2, &resp, &rlen, EDV11P_PRO_TIMEOUT_MS, 1);
+    if (ret != ED_OK || rlen < 2U) return ED_FAIL;
+    if (slave_mtu) *slave_mtu = (uint16_t)(((uint16_t)resp[0] << 8) | resp[1]);
+    return ED_OK;
+}
 
-    if (duration_seconds < 30U) {
-        duration_seconds = 30U;
-    }
+ed_err_t edv11p_set_ota_notify(edv11p_t *self, uint16_t sw_id, uint32_t fw_size, uint32_t crc32)
+{
+    uint8_t buf[10];
+    uint8_t *resp;
+    uint16_t rlen;
+    if (!self) return ED_ERR_INVALID_ARG;
+    buf[0] = (uint8_t)((sw_id >> 8) & 0xFFU);
+    buf[1] = (uint8_t)(sw_id & 0xFFU);
+    buf[2] = (uint8_t)((fw_size >> 24) & 0xFFU);
+    buf[3] = (uint8_t)((fw_size >> 16) & 0xFFU);
+    buf[4] = (uint8_t)((fw_size >> 8) & 0xFFU);
+    buf[5] = (uint8_t)(fw_size & 0xFFU);
+    buf[6] = (uint8_t)((crc32 >> 24) & 0xFFU);
+    buf[7] = (uint8_t)((crc32 >> 16) & 0xFFU);
+    buf[8] = (uint8_t)((crc32 >> 8) & 0xFFU);
+    buf[9] = (uint8_t)(crc32 & 0xFFU);
+    return edv11p_send_command_and_wait_several_time(self, EDV11P_PRO_OP_SET,
+        EDV11P_PRO_TYPE_OTA_NOTIFY, buf, 10, &resp, &rlen, EDV11P_PRO_TIMEOUT_MS, 1);
+}
 
-    buf[0] = (duration_seconds >> 8) & 0xFF;
-    buf[1] = duration_seconds & 0xFF;
+void edv11p_set_ota_data_callback(edv11p_t *self, edv11p_ota_data_cb_t cb, void *user_ctx)
+{
+    if (self) { self->ota_data_cb = cb; self->ota_user_ctx = user_ctx; }
+}
 
-    return edv11p_send_command_and_wait_several_time(self,
-                                                     EDV11P_PRO_OP_SET,
-                                                     EDV11P_PRO_TYPE_ENTER_AUTO_LEARN,
-                                                     buf,
-                                                     sizeof(buf),
-                                                     &resp,
-                                                     &rlen,
-                                                     EDV11P_PRO_TIMEOUT_MS,
-                                                     EDV11P_PRO_RETRY_TIMES);
+void edv11p_set_ota_result_callback(edv11p_t *self, edv11p_ota_result_cb_t cb, void *user_ctx)
+{
+    if (self) { self->ota_result_cb = cb; self->ota_user_ctx = user_ctx; }
+}
+
+ed_err_t edv11p_enter_self_learning(edv11p_t *self, uint16_t duration_seconds)
+{
+    /* EDV11P 雷达不响应 0x30 自学习命令, 改用工作模式 4 (AUTO_MEASURE)。
+     * 雷达进入模式 4 后自动学习安装高度, 完成后自动切回之前的工作模式。 */
+    (void)duration_seconds;
+    ED_LOGI(TAG, "Self-learning: using work mode 4 (AUTO_MEASURE) instead of 0x30");
+    return edv11p_set_work_mode(self, EDV11P_PRO_MODE_AUTO_MEASURE);
 }
 
 ed_err_t edv11p_exit_self_learning(edv11p_t *self, uint8_t save)
