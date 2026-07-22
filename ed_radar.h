@@ -315,9 +315,37 @@ ed_err_t ed_radar_force_no_person(ed_radar_obj_t *obj);
  * @return ED_OK on success, others on failure
  */
 ed_err_t ed_radar_set_presence_switch(ed_radar_obj_t *obj, uint8_t enable);
+
+/**
+ * @brief Set radar transmit power level
+ * @param obj Pointer to radar object
+ * @param level Transmit power level (0-100)
+ * @return ED_OK on success, others on failure
+ */
 ed_err_t ed_radar_set_tx_power(ed_radar_obj_t *obj, uint8_t level);
+
+/**
+ * @brief Get radar transmit power level
+ * @param obj Pointer to radar object
+ * @param level Pointer to store the transmit power level (0-100)
+ * @return ED_OK on success, others on failure
+ */
 ed_err_t ed_radar_get_tx_power(ed_radar_obj_t *obj, uint8_t *level);
+
+/**
+ * @brief Set target missing detection delay time
+ * @param obj Pointer to radar object
+ * @param delay_s Delay time in seconds
+ * @return ED_OK on success, others on failure
+ */
 ed_err_t ed_radar_set_target_missing_delay(ed_radar_obj_t *obj, uint16_t delay_s);
+
+/**
+ * @brief Get target missing detection delay time
+ * @param obj Pointer to radar object
+ * @param delay_s Pointer to store the delay time in seconds
+ * @return ED_OK on success, others on failure
+ */
 ed_err_t ed_radar_get_target_missing_delay(ed_radar_obj_t *obj, uint16_t *delay_s);
 
 /**
