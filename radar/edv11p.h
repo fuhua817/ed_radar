@@ -67,6 +67,7 @@ typedef enum {
     EDV11P_PRO_TYPE_QUERY_AUTO_LEARN      = 0x33, /**< 查询自学习状态 */
     EDV11P_PRO_TYPE_REPORT_TARGET         = 0x70, /**< 追踪/人数目标上报 */
     EDV11P_PRO_TYPE_REPORT_FALL           = 0x72, /**< 跌倒上报 */
+    EDV11P_PRO_TYPE_REPORT_FALL_TARGET    = 0x73, /**< 跌倒目标上报(松下版) */
     EDV11P_PRO_TYPE_OTA_VERSION           = 0x80, /**< 从机版本(OTA) */
     EDV11P_PRO_TYPE_OTA_SYNC_MTU          = 0x81, /**< 同步MTU(OTA) */
     EDV11P_PRO_TYPE_OTA_NOTIFY            = 0x82, /**< OTA通知 */
@@ -145,11 +146,23 @@ typedef struct {
     uint8_t  fall_state;   /**< 0:正常 1:疑似跌倒 2:确认跌倒 */
 } __attribute__((packed)) edv11p_fall_state_t;
 
+/* 跌倒目标 (松下版 0x73, 无 z 坐标) */
+typedef struct {
+    uint8_t  target_id;   /**< 目标ID */
+    uint8_t  fall_state;  /**< 0:正常 1:疑似跌倒 2:确认跌倒 */
+    int16_t  x;           /**< 目标x坐标 mm */
+    int16_t  y;           /**< 目标y坐标 mm */
+} __attribute__((packed)) edv11p_fall_target_t;
+
+#define EDV11P_FALL_TARGET_MAX  10  /**< 跌倒目标最大数量 */
+
 /* 上报数据 */
 typedef struct {
     uint8_t             area_count;          /**< 当前上报了多少个感应区数据 */
     edv11p_area_state_t areas[10];           /**< 追踪结果 */
     edv11p_fall_state_t fall_state;          /**< 跌倒状态 */
+    uint8_t             fall_target_count;   /**< 跌倒目标数量 */
+    edv11p_fall_target_t fall_targets[EDV11P_FALL_TARGET_MAX]; /**< 跌倒目标列表(0x73) */
 } __attribute__((packed)) edv11p_data_t;
 
 /* 默认配置参数 */

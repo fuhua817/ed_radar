@@ -387,6 +387,41 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                     _heartbeat = 0;
                 }
             }
+        } else if (type == EDV11P_PRO_TYPE_REPORT_FALL_TARGET) {
+            /* 跌倒目标上报(松下版 0x73): Byte0=目标总数, 每目标5字节: id/state/x(2)/y(2) */
+            self->data.area_count = 0;
+            if (tlv_len >= 1) {
+                uint8_t total = value[0];
+                int idx2 = 1;
+                uint8_t stored = 0;
+                for (uint8_t t = 0; t < total; t++) {
+                    if (idx2 + 5 > tlv_len) break;
+                    if (stored < EDV11P_FALL_TARGET_MAX) {
+                        edv11p_fall_target_t *ft = &self->data.fall_targets[stored];
+                        ft->target_id  = value[idx2];
+                        ft->fall_state = value[idx2 + 1];
+                        int16_t fx = (int16_t)((value[idx2 + 2] << 8) | value[idx2 + 3]);
+                        int16_t fy = (int16_t)((value[idx2 + 4] << 8) | value[idx2 + 5]);
+                        ft->x = ED_RADAR_PROTO_TO_MM(fx);
+                        ft->y = ED_RADAR_PROTO_TO_MM(fy);
+                        stored++;
+                    }
+                    idx2 += 5;
+                }
+                self->data.fall_target_count = stored;
+                /* 同步存在/跌倒汇总状态: 任一目标确认跌倒=2, 否则任一疑似跌倒=1 */
+                uint8_t agg = 0;
+                for (uint8_t t = 0; t < stored; t++) {
+                    if (self->data.fall_targets[t].fall_state == 2) { agg = 2; break; }
+                    if (self->data.fall_targets[t].fall_state == 1) { agg = 1; }
+                }
+                self->data.fall_state.fall_state = agg;
+                self->data.fall_state.presence   = (stored > 0) ? 1 : 0;
+                ED_LOGI(TAG, "STATUS fall target: msg=%u total=%u stored=%u agg=%u",
+                        msg_id, total, stored, agg);
+            } else {
+                self->data.fall_target_count = 0;
+            }
         }
     }
 
