@@ -19,7 +19,7 @@ choice  CHOICE_RADAR_UART_NUM
     prompt "Select radar UART number"
     depends on !RADAR_SOFT_SERIAL_ENABLE
     default UART_NUM_1 if ED_BOARD_HW_V1_0_20260530
-    default UART_NUM_1 if ED_BOARD_HW_V1_0_20260625
+    default UART_NUM_0 if ED_BOARD_HW_V1_0_20260625
     config UART_NUM_0
         bool "UART0"
     config UART_NUM_1
