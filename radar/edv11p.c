@@ -296,7 +296,7 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
         int _max = (total_len > 80) ? 80 : total_len;
         for (int i = 0; i < _max; i++) snprintf(_hex + i*3, 4, "%02X ", frame_buffer[i]);
         if (total_len > 80) snprintf(_hex + 80*3, 8, "...");
-        ED_LOGD(TAG, "RX frame[%d]: %s", total_len, _hex);
+        ED_LOGI(TAG, "RX frame[%d]: %s", total_len, _hex);
     }
 
     /* ---- 5. 解析字段 ---- */
@@ -355,7 +355,7 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                         area->targets[t].z = ED_RADAR_PROTO_TO_MM(tz);
                     }
                 }
-                ED_LOGD(TAG, "STATUS target: area=%u, targets=%u", aid, area->target_count);
+                ED_LOGI(TAG, "STATUS target: area=%u, targets=%u", aid, area->target_count);
                 self->data.area_count++;
             }
             {
@@ -388,14 +388,14 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                 }
             }
         } else if (type == EDV11P_PRO_TYPE_REPORT_FALL_TARGET) {
-            /* 跌倒目标上报(松下版 0x73): Byte0=目标总数, 每目标5字节: id/state/x(2)/y(2) */
+            /* 跌倒目标上报(松下版 0x73): Byte0=目标总数, 每目标6字节: id/state/x(2)/y(2) */
             self->data.area_count = 0;
             if (tlv_len >= 1) {
                 uint8_t total = value[0];
                 int idx2 = 1;
                 uint8_t stored = 0;
                 for (uint8_t t = 0; t < total; t++) {
-                    if (idx2 + 5 > tlv_len) break;
+                    if (idx2 + 6 > tlv_len) break;
                     if (stored < EDV11P_FALL_TARGET_MAX) {
                         edv11p_fall_target_t *ft = &self->data.fall_targets[stored];
                         ft->target_id  = value[idx2];
@@ -406,7 +406,7 @@ ed_err_t edv11p_data_handle(edv11p_t *self)
                         ft->y = ED_RADAR_PROTO_TO_MM(fy);
                         stored++;
                     }
-                    idx2 += 5;
+                    idx2 += 6;
                 }
                 self->data.fall_target_count = stored;
                 /* 同步存在/跌倒汇总状态: 任一目标确认跌倒=2, 否则任一疑似跌倒=1 */
