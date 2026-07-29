@@ -1,0 +1,14 @@
+## IDF Component Manager Manifest
+version: "1.0.1"
+description: Unified UART driver and abstraction layer for ED mmWave radar modules (EDQ152, EDV163, EDV163_ASCII, EDV11P)
+url: https://github.com/fuhua817/ed_radar
+license: MIT
+tags:
+  - radar
+  - mmwave
+  - presence-detection
+  - fall-detection
+  - uart
+  - sensor
+dependencies:
+  idf: ">=5.0"

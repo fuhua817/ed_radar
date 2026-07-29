@@ -27,13 +27,10 @@ extern "C" {
 #include "ed_common.h"
 
 
-#define ED_RADAR_USE_SOFT_SERIAL              CONFIG_RADAR_USE_SOFT_SERIAL
-
 /* 雷达模组型号定义 */
 #ifndef ED_RADAR_DEVICE
 #define ED_RADAR_DEVICE_UNKNOW                0
 #define ED_RADAR_DEVICE_EDQ152                1
-#define ED_RADAR_DEVICE_EDQ152_LP             2
 #define ED_RADAR_DEVICE_EDV163                3
 #define ED_RADAR_DEVICE_EDV163_ASCII          4
 #define ED_RADAR_DEVICE_EDV11P                5
@@ -46,16 +43,7 @@ extern "C" {
 #define ED_RADAR_PIN_EN                       CONFIG_RADAR_PIN_EN
 #define ED_RADAR_UART_BAUDRATE                CONFIG_RADAR_UART_BAUDRATE
 #define ED_RADAR_UART_BUFFER_SIZE             CONFIG_RADAR_UART_BUFFER_SIZE
-
-/* 使用软串口或硬串口时的定义 */
-#if (ED_RADAR_USE_SOFT_SERIAL == 0)
-#include "driver/uart.h"
 #define ED_RADAR_UART_NUM                     CONFIG_RADAR_UART_NUM
-
-#elif (ED_RADAR_USE_SOFT_SERIAL == 1)
-#include "ed_software_serial.h"
-
-#endif
 
 /* --------------------------------------------------------------------------
  * 雷达模组串口协议单位转换 (Kconfig: ED_RADAR_PROTO_UNIT)
@@ -73,9 +61,6 @@ extern "C" {
 
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
 #include "radar/edq152.h"
-
-#elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
-#include "radar/edq152_lp.h"
 
 #elif (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
 #include "radar/edv163.h"
@@ -129,7 +114,6 @@ typedef struct ed_radar_obj_s ed_radar_obj_t;
  */
 typedef struct {
     uint32_t type;              /**< Radar type (::ED_RADAR_DEVICE_EDQ152, …).   */
-    uint8_t  use_soft_serial;   /**< 1 = software UART, 0 = hardware UART.      */
     uint8_t  uart_num;          /**< Hardware UART peripheral number.           */
     int      pin_tx;            /**< GPIO pin for UART TX.                      */
     int      pin_rx;            /**< GPIO pin for UART RX.                      */

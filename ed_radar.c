@@ -13,7 +13,6 @@
 #include "ed_log.h"
 #include "ed_radar.h"
 #include "radar/edq152.h"
-#include "radar/edq152_lp.h"
 #include "radar/edv163.h"
 #include "radar/edv163_ascii.h"
 #include "radar/edv11p.h"
@@ -24,7 +23,6 @@
 
 const ed_radar_config_t ED_RADAR_CONFIG_DEFAULT = {
     .type            = CONFIG_RADAR_DEVICE,
-    .use_soft_serial = CONFIG_RADAR_USE_SOFT_SERIAL,
     .uart_num        = CONFIG_RADAR_UART_NUM,
     .pin_tx          = CONFIG_RADAR_PIN_TX,
     .pin_rx          = CONFIG_RADAR_PIN_RX,
@@ -99,10 +97,6 @@ void ed_radar_register_raw_rx_callback(ed_radar_raw_rx_cb_t cb, void *user_ctx)
     s_raw_rx_user_ctx = user_ctx;
 }
 
-#if (ED_RADAR_USE_SOFT_SERIAL == 1)
-static ed_sws_t* sws_radar;
-#endif
-
 /**
  * @brief 使能雷达模块
  * @param state true=使能, false=禁用
@@ -155,8 +149,6 @@ ed_err_t ed_radar_enable(bool state)
 
 ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
 {
-    
-#if(ED_RADAR_USE_SOFT_SERIAL == 0)
     int sent = uart_write_bytes(s_radar_config->uart_num, frame, len);
     if (sent != len)
     {
@@ -171,18 +163,6 @@ ed_err_t ed_radar_send_data(const uint8_t *frame, uint16_t len)
         if (len > 80) snprintf(_hex + 80*3, 8, "...");
         ED_LOGD(TAG, "TX[%d]: %s", len, _hex);
     }
-#elif (ED_RADAR_USE_SOFT_SERIAL == 1)
-    // 使用软串口发送数据
-    for (int i = 0; i < len; i++)
-    {
-        if (ed_sws_write(sws_radar, frame[i]) != ED_OK)
-        {
-            ED_LOGE(TAG, "Soft serial send failed at byte %d", i);
-            return ED_FAIL;
-        }
-        ED_LOGD(TAG, "sending %02X", frame[i]);
-    }
-#endif
     return ED_OK;
 }
 
@@ -209,7 +189,6 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
         return 0;
     }
     // 接收数据从IOT模块
-#if (ED_RADAR_USE_SOFT_SERIAL == 0)
     // 缩短读超时：便于用“空闲间隙”快速分段调试数据，同时避免非协议/不完整数据长时间卡住。
     int rev_len = uart_read_bytes(s_radar_config->uart_num, data, len, 10 / portTICK_PERIOD_MS);
     if (rev_len < 0)
@@ -224,28 +203,6 @@ int ed_radar_receive_data(uint8_t *data, uint16_t len)
     if (s_raw_rx_cb != NULL && rev_len > 0) {
         s_raw_rx_cb(data, (uint16_t)rev_len, s_raw_rx_user_ctx);
     }
-#elif (ED_RADAR_USE_SOFT_SERIAL == 1)
-    // 使用软串口接收数据
-    // 这里可以调用软串口的接收函数
-    int rev_len = ed_sws_any(sws_radar);
-    if(rev_len  <= 0)
-    {
-        return 0;
-    }
-    rev_len = (rev_len > len) ? len : rev_len; // 确保不会超过缓冲区长度
-    for(int i = 0; i < rev_len; i++)
-    {
-        data[i] = ed_sws_read(sws_radar);
-        ED_LOGD(TAG, "Received data: %02X", data[i]);
-    }
-    if (rev_len > 0) {
-        ed_radar_log_rx_frame(data, (uint16_t)rev_len);
-    }
-
-    if (s_raw_rx_cb != NULL && rev_len > 0) {
-        s_raw_rx_cb(data, (uint16_t)rev_len, s_raw_rx_user_ctx);
-    }
-#endif
     return rev_len;
 }
 
@@ -285,7 +242,6 @@ ed_radar_obj_t *ed_radar_creat(const ed_radar_config_t *config)
     }
     ed_radar_enable(0);
 
-    #if(ED_RADAR_USE_SOFT_SERIAL == 0)
     uart_config_t uart_config = {
         .baud_rate = config->baudrate,
         .data_bits = UART_DATA_8_BITS,
@@ -316,14 +272,6 @@ ed_radar_obj_t *ed_radar_creat(const ed_radar_config_t *config)
         ED_LOGE(TAG, "uart pins set failed");
         return NULL;
     }
-    #elif (ED_RADAR_USE_SOFT_SERIAL == 1)
-    sws_radar = ed_sws_creat(config->pin_tx, config->pin_rx, false, config->buffer_size);
-    ret |= ed_sws_open(sws_radar, config->baudrate);
-    if (ret != ESP_OK) {
-        ED_LOGE(TAG, "soft serial open failed");
-        return ret;
-    }
-    #endif
 
     ed_radar_obj_t *obj = (ed_radar_obj_t *)calloc(1, sizeof(ed_radar_obj_t));
     if (!obj) return NULL;
@@ -334,13 +282,6 @@ ed_radar_obj_t *ed_radar_creat(const ed_radar_config_t *config)
         case ED_RADAR_DEVICE_EDQ152:
         #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
             obj->ctx = edq152_init();
-            return obj;
-        #else
-            break;
-        #endif
-        case ED_RADAR_DEVICE_EDQ152_LP:
-        #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
-            obj->ctx = edq152_lp_init(NULL);
             return obj;
         #else
             break;
@@ -388,9 +329,6 @@ ed_err_t ed_radar_data_handle(ed_radar_obj_t *obj)
     switch(obj->config.type) {
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152)
         case ED_RADAR_DEVICE_EDQ152: return edq152_data_handle((edq152_t*)obj->ctx);
-#endif
-#if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDQ152_LP)
-        case ED_RADAR_DEVICE_EDQ152_LP: return edq152_lp_data_handle((edq152_lp_t*)obj->ctx);
 #endif
 #if (ED_RADAR_DEVICE == ED_RADAR_DEVICE_EDV163)
         case ED_RADAR_DEVICE_EDV163: return edv163_data_handle((edv163_t*)obj->ctx);

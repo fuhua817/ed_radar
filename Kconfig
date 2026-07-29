@@ -1,25 +1,8 @@
-menu "ED_RADAR Config"
+menu "ED Radar Configuration"
 
-    config ED_RADAR_ENABLE
-        bool "Enable Radar Module"
-        default y
-        help
-            Enable radar module functionality. When disabled, all radar
-            related config will be hidden and app_radar will not be compiled.
-
-    if ED_RADAR_ENABLE
-
-config RADAR_SOFT_SERIAL_ENABLE
-    bool "Use software UART to communicate with radar"
-    default n
-    help
-        Use software UART for radar communication. This affects BER, recommend 9600 baud or disabled.
-
-choice  CHOICE_RADAR_UART_NUM
-    prompt "Select radar UART number"
-    depends on !RADAR_SOFT_SERIAL_ENABLE
-    default UART_NUM_1 if ED_BOARD_HW_V1_0_20260530
-    default UART_NUM_2 if ED_BOARD_HW_V1_0_20260625
+choice CHOICE_RADAR_UART_NUM
+    prompt "Radar UART number"
+    default UART_NUM_1
     config UART_NUM_0
         bool "UART0"
     config UART_NUM_1
@@ -37,47 +20,37 @@ config RADAR_UART_NUM
     default 2 if UART_NUM_2
     default 3 if UART_NUM_3
 
-config RADAR_USE_SOFT_SERIAL
-    int
-    default 0 if !RADAR_SOFT_SERIAL_ENABLE
-    default 1 if RADAR_SOFT_SERIAL_ENABLE
-
 config RADAR_PIN_TX
     int "Radar UART TX pin"
-    default 20 if ED_BOARD_HW_V1_0_20260530
-    default 5  if ED_BOARD_HW_V1_0_20260625
+    default 5
     range 0 39
     help
         GPIO pin for radar TX.
 
 config RADAR_PIN_RX
     int "Radar UART RX pin"
-    default 21 if ED_BOARD_HW_V1_0_20260530
-    default 4  if ED_BOARD_HW_V1_0_20260625
+    default 4
     range 0 39
     help
         GPIO pin for radar RX.
 
 config RADAR_PIN_EN
     int "Radar enable pin"
-    default 7 if ED_BOARD_HW_V1_0_20260530
-    default 7 if ED_BOARD_HW_V1_0_20260625
+    default 7
     range 0 39
     help
         GPIO pin for radar EN.
 
 choice CHOICE_ED_RADAR_TYPE
-    prompt "Select ED_RADAR model"
+    prompt "Select radar model"
     default ED_RADAR_DEVICE_EDQ152
     help
-        Select the device type to use
+        Select the radar device type to use
 
     config ED_RADAR_DEVICE_UNKNOW
         bool "UNKNOW"
     config ED_RADAR_DEVICE_EDQ152
         bool "EDQ152"
-    config ED_RADAR_DEVICE_EDQ152_LP
-        bool "EDQ152_LP"
     config ED_RADAR_DEVICE_EDV163
         bool "EDV163"
     config ED_RADAR_DEVICE_EDV163_ASCII
@@ -89,10 +62,8 @@ endchoice
 
 config RADAR_PIN_PRESENCE
     int "Radar presence status pin"
-    depends on ED_RADAR_DEVICE_EDQ152_LP || ED_RADAR_DEVICE_EDV163_ASCII
-    default 8 if ED_RADAR_DEVICE_EDQ152_LP
-    default 9 if ED_RADAR_DEVICE_EDV163_ASCII
-    default -1
+    depends on ED_RADAR_DEVICE_EDV163_ASCII
+    default 9
     range -1 39
     help
         GPIO pin for radar presence level input. Set to -1 if not used.
@@ -101,7 +72,6 @@ config RADAR_DEVICE
     int
     default 0 if ED_RADAR_DEVICE_UNKNOW
     default 1 if ED_RADAR_DEVICE_EDQ152
-    default 2 if ED_RADAR_DEVICE_EDQ152_LP
     default 3 if ED_RADAR_DEVICE_EDV163
     default 4 if ED_RADAR_DEVICE_EDV163_ASCII
     default 5 if ED_RADAR_DEVICE_EDV11P
@@ -120,27 +90,25 @@ config RADAR_UART_BUFFER_SIZE
     help
         Set radar UART buffer size
 
-    choice ED_RADAR_PROTO_UNIT
-        prompt "Protocol distance unit"
-        default ED_RADAR_PROTO_UNIT_CM
-        help
-            Select the distance unit used by the radar module protocol.
-            This only affects driver communication with the radar module.
-            App/event/external protocols keep millimeter units.
-            CM:  radar module protocol sends/receives cm, driver converts to mm.
-            MM:  radar module protocol sends/receives mm, no conversion needed.
+choice ED_RADAR_PROTO_UNIT
+    prompt "Protocol distance unit"
+    default ED_RADAR_PROTO_UNIT_CM
+    help
+        Select the distance unit used by the radar module protocol.
+        This only affects driver communication with the radar module.
+        App/event/external protocols keep millimeter units.
+        CM:  radar module protocol sends/receives cm, driver converts to mm.
+        MM:  radar module protocol sends/receives mm, no conversion needed.
 
-        config ED_RADAR_PROTO_UNIT_CM
-            bool "cm (radar protocol uses cm)"
-        config ED_RADAR_PROTO_UNIT_MM
-            bool "mm (radar protocol uses mm)"
-    endchoice
+    config ED_RADAR_PROTO_UNIT_CM
+        bool "cm (radar protocol uses cm)"
+    config ED_RADAR_PROTO_UNIT_MM
+        bool "mm (radar protocol uses mm)"
+endchoice
 
-    config ED_RADAR_PROTO_UNIT_IS_CM
-        bool
-        default y if ED_RADAR_PROTO_UNIT_CM
-        default n if ED_RADAR_PROTO_UNIT_MM
-
-    endif # ED_RADAR_ENABLE
+config ED_RADAR_PROTO_UNIT_IS_CM
+    bool
+    default y if ED_RADAR_PROTO_UNIT_CM
+    default n if ED_RADAR_PROTO_UNIT_MM
 
 endmenu
